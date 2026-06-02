@@ -1,0 +1,107 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.local
+*.local.*
+*.secret
+*.secrets
+*.token
+*.credentials
+*.credentials.json
+secrets/
+.secrets/
+
+# Certificates, private keys and signing material
+*.pem
+*.key
+*.crt
+*.csr
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+*.provisionprofile
+*.cer
+*.der
+android/key.properties
+android/**/key.properties
+android/app/upload-keystore.jks
+android/app/*.keystore
+android/app/*.jks
+ios/**/*.mobileprovision
+ios/**/*.provisionprofile
+macos/**/*.provisionprofile
+
+# Service configuration that may contain project credentials
+**/GoogleService-Info.plist
+**/google-services.json
+firebase_options.dart
+
+# Local databases, generated data and exports
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
+*.bak
+*.csv.local
+*.xlsx.local
+
+# Editor, desktop and local runtime state
+.vscode/settings.json
+.vscode/launch.json
+.vscode/tasks.json
+.envrc
+*.xcuserstate
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
