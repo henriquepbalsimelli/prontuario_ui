@@ -43,85 +43,15 @@ class _ProntuarioHomePageState extends State<ProntuarioHomePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Prontuário',
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: nudeTextMuted,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.3,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Abrir contexto clínico',
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  color: primaryBrownDark,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
               const SizedBox(height: 12),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
-                child: Text(
-                  'O prontuário é o núcleo clínico. Selecione um paciente para abrir resumo, evoluções, documentos, linha do tempo e registros fotográficos do caso.',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: nudeTextMuted,
-                    height: 1.45,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final compact = constraints.maxWidth < 1040;
-                  if (compact) {
-                    return Column(
-                      children: [
-                        _ProntuarioIntroCard(
-                          activePatient:
-                              widget.sessionController.selectedPatient,
-                          onClearPatient: _clearPatient,
-                        ),
-                        const SizedBox(height: 18),
-                        _PatientLookupCard(
-                          searchController: _searchController,
-                          snapshot: snapshot,
-                          activePatientId:
-                              widget.sessionController.selectedPatient?.id,
-                          onChanged: (_) => setState(() {}),
-                          onRetry: _reloadPatients,
-                          onSelectPatient: _selectPatient,
-                        ),
-                      ],
-                    );
-                  }
-
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: 320,
-                        child: _ProntuarioIntroCard(
-                          activePatient:
-                              widget.sessionController.selectedPatient,
-                          onClearPatient: _clearPatient,
-                        ),
-                      ),
-                      const SizedBox(width: 20),
-                      Expanded(
-                        child: _PatientLookupCard(
-                          searchController: _searchController,
-                          snapshot: snapshot,
-                          activePatientId:
-                              widget.sessionController.selectedPatient?.id,
-                          onChanged: (_) => setState(() {}),
-                          onRetry: _reloadPatients,
-                          onSelectPatient: _selectPatient,
-                        ),
-                      ),
-                    ],
-                  );
-                },
+              _PatientLookupCard(
+                searchController: _searchController,
+                snapshot: snapshot,
+                activePatientId: widget.sessionController.selectedPatient?.id,
+                onChanged: (_) => setState(() {}),
+                onCreatePatient: _openCreatePatientDialog,
+                onRetry: _reloadPatients,
+                onSelectPatient: _selectPatient,
               ),
             ],
           ),
@@ -136,140 +66,29 @@ class _ProntuarioHomePageState extends State<ProntuarioHomePage> {
     });
   }
 
+  Future<void> _openCreatePatientDialog() async {
+    final patient = await showDialog<PatientContext>(
+      context: context,
+      builder: (context) =>
+          _CreatePatientDialog(sessionController: widget.sessionController),
+    );
+
+    if (patient == null || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _patientsFuture = widget.sessionController.fetchPatients();
+    });
+    context.go(prontuarioSummaryRoute);
+  }
+
   Future<void> _selectPatient(PatientContext patient) async {
     await widget.sessionController.selectPatient(patient);
     if (!mounted) {
       return;
     }
     context.go(prontuarioSummaryRoute);
-  }
-
-  Future<void> _clearPatient() async {
-    await widget.sessionController.clearSelectedPatient();
-    if (!mounted) {
-      return;
-    }
-    setState(() {});
-  }
-}
-
-class _ProntuarioIntroCard extends StatelessWidget {
-  const _ProntuarioIntroCard({
-    required this.activePatient,
-    required this.onClearPatient,
-  });
-
-  final PatientContext? activePatient;
-  final Future<void> Function() onClearPatient;
-
-  @override
-  Widget build(BuildContext context) {
-    final highlights = <String>[
-      'Resumo clínico e dados cadastrais',
-      'Evoluções por data com comparação',
-      'Documentos, linha do tempo e fotos',
-    ];
-
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: nudeAccentSoft,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: nudeAccent),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              activePatient == null ? 'Sem paciente ativo' : 'Paciente ativo',
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: primaryBrownDark,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          Text(
-            activePatient?.name ?? 'Selecione um paciente para iniciar',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              color: primaryBrownDark,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            activePatient == null
-                ? 'Agenda e fotos gerais continuam disponíveis sem esse contexto. O prontuário entra no detalhe clínico quando um paciente é escolhido.'
-                : 'Retome o caso atual ou escolha outro paciente na lista ao lado para abrir o prontuário.',
-            style: Theme.of(
-              context,
-            ).textTheme.bodyLarge?.copyWith(color: nudeTextMuted, height: 1.45),
-          ),
-          const SizedBox(height: 24),
-          for (final item in highlights) ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.only(top: 4),
-                  child: Icon(
-                    Icons.check_circle_outline,
-                    size: 18,
-                    color: primaryBrown,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    item,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: primaryBrownDark,
-                      height: 1.4,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-          ],
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              if (activePatient != null)
-                FilledButton.icon(
-                  onPressed: () => context.go(prontuarioSummaryRoute),
-                  icon: const Icon(Icons.folder_open_outlined),
-                  label: const Text('Continuar prontuário'),
-                ),
-              if (activePatient != null)
-                OutlinedButton.icon(
-                  onPressed: onClearPatient,
-                  icon: const Icon(Icons.swap_horiz),
-                  label: const Text('Trocar paciente'),
-                ),
-              OutlinedButton.icon(
-                onPressed: () => context.go('/agenda/semanal'),
-                icon: const Icon(Icons.calendar_month_outlined),
-                label: const Text('Ver agenda'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => context.go('/fotos-gerais/galeria'),
-                icon: const Icon(Icons.photo_library_outlined),
-                label: const Text('Ver fotos gerais'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
   }
 }
 
@@ -279,6 +98,7 @@ class _PatientLookupCard extends StatelessWidget {
     required this.snapshot,
     required this.activePatientId,
     required this.onChanged,
+    required this.onCreatePatient,
     required this.onRetry,
     required this.onSelectPatient,
   });
@@ -287,6 +107,7 @@ class _PatientLookupCard extends StatelessWidget {
   final AsyncSnapshot<List<PatientContext>> snapshot;
   final String? activePatientId;
   final ValueChanged<String> onChanged;
+  final VoidCallback onCreatePatient;
   final VoidCallback onRetry;
   final ValueChanged<PatientContext> onSelectPatient;
 
@@ -317,15 +138,20 @@ class _PatientLookupCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  'Pacientes',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: primaryBrownDark,
-                    fontWeight: FontWeight.w800,
-                  ),
+              Text(
+                'Pacientes',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  color: primaryBrownDark,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: 'Novo paciente',
+                onPressed: onCreatePatient,
+                icon: const Icon(Icons.add),
+              ),
+              const Spacer(),
               Text(
                 '${filtered.length} resultado(s)',
                 style: Theme.of(
@@ -366,6 +192,265 @@ class _PatientLookupCard extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+class _CreatePatientDialog extends StatefulWidget {
+  const _CreatePatientDialog({required this.sessionController});
+
+  final AppSessionController sessionController;
+
+  @override
+  State<_CreatePatientDialog> createState() => _CreatePatientDialogState();
+}
+
+class _CreatePatientDialogState extends State<_CreatePatientDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
+  final _birthDateController = TextEditingController();
+  final _genderController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _notesController = TextEditingController();
+
+  DateTime? _birthDate;
+  bool _isSaving = false;
+  String? _errorMessage;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _birthDateController.dispose();
+    _genderController.dispose();
+    _phoneController.dispose();
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Novo paciente',
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          color: primaryBrownDark,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Fechar',
+                      onPressed: _isSaving
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                TextFormField(
+                  controller: _nameController,
+                  enabled: !_isSaving,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'Nome',
+                    hintText: 'Nome completo do paciente',
+                  ),
+                  maxLength: 255,
+                  validator: (value) {
+                    final name = value?.trim() ?? '';
+                    if (name.isEmpty) {
+                      return 'Informe o nome do paciente.';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  readOnly: true,
+                  enabled: !_isSaving,
+                  controller: _birthDateController,
+                  decoration: InputDecoration(
+                    labelText: 'Data de nascimento',
+                    hintText: 'Opcional',
+                    suffixIcon: IconButton(
+                      tooltip: 'Selecionar data',
+                      onPressed: _isSaving ? null : _pickBirthDate,
+                      icon: const Icon(Icons.calendar_month_outlined),
+                    ),
+                  ),
+                  onTap: _isSaving ? null : _pickBirthDate,
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _genderController,
+                        enabled: !_isSaving,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Gênero',
+                          hintText: 'Opcional',
+                        ),
+                        maxLength: 30,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _phoneController,
+                        enabled: !_isSaving,
+                        keyboardType: TextInputType.phone,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Telefone',
+                          hintText: 'Opcional',
+                        ),
+                        maxLength: 40,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _notesController,
+                  enabled: !_isSaving,
+                  minLines: 3,
+                  maxLines: 5,
+                  decoration: const InputDecoration(
+                    labelText: 'Observações',
+                    hintText: 'Opcional',
+                  ),
+                ),
+                if (_errorMessage != null) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: errorSurface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: errorBorder),
+                    ),
+                    child: Text(
+                      _errorMessage!,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: errorText,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 22),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: _isSaving
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      child: const Text('Cancelar'),
+                    ),
+                    const SizedBox(width: 12),
+                    FilledButton.icon(
+                      onPressed: _isSaving ? null : _submit,
+                      icon: _isSaving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.save_outlined),
+                      label: Text(_isSaving ? 'Salvando' : 'Salvar'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickBirthDate() async {
+    final now = DateTime.now();
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _birthDate ?? DateTime(now.year - 30, now.month, now.day),
+      firstDate: DateTime(1900),
+      lastDate: now,
+    );
+
+    if (selected == null || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _birthDate = selected;
+      _birthDateController.text = _formatDate(selected);
+    });
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    setState(() {
+      _isSaving = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final patient = await widget.sessionController.createPatient(
+        name: _nameController.text.trim(),
+        birthDate: _birthDate,
+        gender: _emptyToNull(_genderController.text),
+        phone: _emptyToNull(_phoneController.text),
+        notes: _emptyToNull(_notesController.text),
+      );
+
+      if (!mounted) {
+        return;
+      }
+      Navigator.of(context).pop(patient);
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _errorMessage = error.toString();
+        _isSaving = false;
+      });
+    }
+  }
+
+  String? _emptyToNull(String value) {
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
+  String _formatDate(DateTime date) {
+    final year = date.year.toString().padLeft(4, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return '$year-$month-$day';
   }
 }
 

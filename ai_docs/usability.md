@@ -24,11 +24,12 @@ Depois que o médico lista os pacientes com aquele nome, ou busca vazia, a lista
 Agora no detalhe do paciente (subaba de prontuário), o médico tem acesso aos campos abaixo.
 Na lateral esquerda lista seções como:
 -	dados do paciente
+-	consultas
 -	evoluções 
   - Símbolo de + 
-    - Comportamento: Abre um campo para o médico incluir uma nova anamnese 
+    - Comportamento: Abre um campo para o médico incluir uma nova evolução clínica
   - Datas 
-    - Comportamento: Na mesma tela de adicionar uma anamnese, a medida que vou clicando nas datas, um resumo da Anamnese dessa data é incluído no carrosel de anamneses para o médico conseguir comparar. 
+    - Comportamento: Na mesma tela de evolução, o médico seleciona datas para incluir registros na área de comparação.
   - documentos
     - Nessa tela teremos templates de solicitações de documentos como:
         - Receituário
@@ -56,4 +57,3 @@ Na lateral esquerda lista seções como:
         - Quando um médico clica em uma imagem, essa imagem é adicionada ao carrossel de imagem logo abaixo do grid de imagens listadas.
     - Mapeamento:
       - Ainda está sendo definido
-

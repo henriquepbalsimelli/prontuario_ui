@@ -3,6 +3,8 @@
 //
 
 // ignore_for_file: unused_element
+import 'package:built_collection/built_collection.dart';
+import 'package:built_value/json_object.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
 
@@ -12,6 +14,7 @@ part 'auth_token_response.g.dart';
 ///
 /// Properties:
 /// * [doctorId] 
+/// * [preferences] 
 /// * [accessToken] 
 /// * [tokenType] 
 /// * [expiresIn] 
@@ -19,6 +22,9 @@ part 'auth_token_response.g.dart';
 abstract class AuthTokenResponse implements Built<AuthTokenResponse, AuthTokenResponseBuilder> {
   @BuiltValueField(wireName: r'doctor_id')
   String get doctorId;
+
+  @BuiltValueField(wireName: r'preferences')
+  BuiltMap<String, JsonObject?>? get preferences;
 
   @BuiltValueField(wireName: r'access_token')
   String get accessToken;
@@ -57,6 +63,13 @@ class _$AuthTokenResponseSerializer implements PrimitiveSerializer<AuthTokenResp
       object.doctorId,
       specifiedType: const FullType(String),
     );
+    if (object.preferences != null) {
+      yield r'preferences';
+      yield serializers.serialize(
+        object.preferences,
+        specifiedType: const FullType(BuiltMap, [FullType(String), FullType.nullable(JsonObject)]),
+      );
+    }
     yield r'access_token';
     yield serializers.serialize(
       object.accessToken,
@@ -101,6 +114,13 @@ class _$AuthTokenResponseSerializer implements PrimitiveSerializer<AuthTokenResp
             specifiedType: const FullType(String),
           ) as String;
           result.doctorId = valueDes;
+          break;
+        case r'preferences':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(BuiltMap, [FullType(String), FullType.nullable(JsonObject)]),
+          ) as BuiltMap<String, JsonObject?>;
+          result.preferences.replace(valueDes);
           break;
         case r'access_token':
           final valueDes = serializers.deserialize(

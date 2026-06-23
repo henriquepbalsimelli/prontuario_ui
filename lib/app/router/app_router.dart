@@ -9,7 +9,9 @@ import '../session/app_session_controller.dart';
 import '../shell/app_shell.dart';
 
 GoRouter createRouter(AppSessionController sessionController) {
-  return GoRouter(
+  late final GoRouter router;
+
+  router = GoRouter(
     initialLocation: '/loading',
     refreshListenable: sessionController,
     redirect: (context, state) {
@@ -79,6 +81,7 @@ GoRouter createRouter(AppSessionController sessionController) {
         builder: (context, state, child) => AppShell(
           sessionController: sessionController,
           location: state.matchedLocation,
+          onNavigate: router.go,
           child: child,
         ),
         routes: [
@@ -86,6 +89,9 @@ GoRouter createRouter(AppSessionController sessionController) {
             GoRoute(
               path: module.baseRoute,
               redirect: (context, state) {
+                if (state.uri.path != module.baseRoute) {
+                  return null;
+                }
                 if (module.id == prontuarioModuleId &&
                     !sessionController.hasSelectedPatient) {
                   return prontuarioPatientSelectionRoute;
@@ -104,9 +110,11 @@ GoRouter createRouter(AppSessionController sessionController) {
                   GoRoute(
                     path: section.pathSegment,
                     builder: (context, state) => ModuleSectionPage(
+                      key: ValueKey(state.matchedLocation),
                       sessionController: sessionController,
                       module: module,
                       section: section,
+                      initialEvolutionId: state.uri.queryParameters['evolutionId'],
                     ),
                   ),
               ],
@@ -115,6 +123,8 @@ GoRouter createRouter(AppSessionController sessionController) {
       ),
     ],
   );
+
+  return router;
 }
 
 class _RouterLoadingPage extends StatelessWidget {

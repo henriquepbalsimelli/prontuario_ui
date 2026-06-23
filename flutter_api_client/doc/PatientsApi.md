@@ -139,7 +139,7 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **listPatientsPatientsGet**
-> BuiltList<PatientResponse> listPatientsPatientsGet(page, pageSize)
+> BuiltList<PatientResponse> listPatientsPatientsGet(page, pageSize, name)
 
 List Patients
 
@@ -150,9 +150,10 @@ import 'package:openapi/api.dart';
 final api = Openapi().getPatientsApi();
 final int page = 56; // int | 
 final int pageSize = 56; // int | 
+final String name = name_example; // String | 
 
 try {
-    final response = api.listPatientsPatientsGet(page, pageSize);
+    final response = api.listPatientsPatientsGet(page, pageSize, name);
     print(response);
 } on DioException catch (e) {
     print('Exception when calling PatientsApi->listPatientsPatientsGet: $e\n');
@@ -165,6 +166,7 @@ Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **page** | **int**|  | [optional] [default to 1]
  **pageSize** | **int**|  | [optional] [default to 20]
+ **name** | **String**|  | [optional] 
 
 ### Return type
 

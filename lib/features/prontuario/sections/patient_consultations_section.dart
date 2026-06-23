@@ -1,0 +1,1010 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:openapi/openapi.dart';
+
+import '../../../app/app_theme.dart';
+import '../../../app/navigation/app_module_config.dart';
+import '../../../app/session/app_session_controller.dart';
+import '../controllers/patient_consultations_controller.dart';
+import '../models/clinical_evolution.dart';
+
+class PatientConsultationsSection extends StatefulWidget {
+  const PatientConsultationsSection({
+    super.key,
+    required this.sessionController,
+    required this.patientId,
+    this.controller,
+  });
+
+  final AppSessionController sessionController;
+  final String patientId;
+  final PatientConsultationsController? controller;
+
+  @override
+  State<PatientConsultationsSection> createState() => _PatientConsultationsSectionState();
+}
+
+class _PatientConsultationsSectionState extends State<PatientConsultationsSection> {
+  late final PatientConsultationsController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller =
+        widget.controller ??
+        PatientConsultationsController(sessionController: widget.sessionController);
+    _controller.initializeForPatient(widget.patientId);
+  }
+
+  @override
+  void didUpdateWidget(covariant PatientConsultationsSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.patientId != widget.patientId) {
+      _controller.initializeForPatient(widget.patientId);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.controller == null) {
+      _controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final feedback = _controller.feedbackMessage;
+        if (feedback != null && feedback.isNotEmpty) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) {
+              return;
+            }
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(SnackBar(content: Text(feedback)));
+            _controller.clearFeedbackMessage();
+          });
+        }
+
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 1100;
+            if (compact) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _ConsultationsListPane(
+                    controller: _controller,
+                    onCreate: () => _handleCreate(context),
+                    onSelect: (id) => _handleSelect(context, id),
+                    onToggleComparison: _controller.toggleComparison,
+                  ),
+                  const SizedBox(height: 18),
+                  _ConsultationMainPane(
+                    controller: _controller,
+                    onOpenEvolution: _openEvolution,
+                  ),
+                  const SizedBox(height: 18),
+                  _ConsultationComparisonBlock(
+                    controller: _controller,
+                    compact: true,
+                  ),
+                ],
+              );
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 360,
+                      child: _ConsultationsListPane(
+                        controller: _controller,
+                        onCreate: () => _handleCreate(context),
+                        onSelect: (id) => _handleSelect(context, id),
+                        onToggleComparison: _controller.toggleComparison,
+                      ),
+                    ),
+                    const SizedBox(width: 18),
+                    Expanded(
+                      child: _ConsultationMainPane(
+                        controller: _controller,
+                        onOpenEvolution: _openEvolution,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                _ConsultationComparisonBlock(
+                  controller: _controller,
+                  compact: false,
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _openEvolution(ClinicalEvolution evolution) {
+    context.go(
+      '$prontuarioModuleBaseRoute/evolucoes?evolutionId=${Uri.encodeComponent(evolution.id)}',
+    );
+  }
+
+  Future<void> _handleCreate(BuildContext context) async {
+    if (!await _confirmDiscardIfNeeded(context)) {
+      return;
+    }
+    _controller.startCreate();
+  }
+
+  Future<void> _handleSelect(BuildContext context, String consultationId) async {
+    if (!await _confirmDiscardIfNeeded(context)) {
+      return;
+    }
+    await _controller.selectConsultation(consultationId);
+  }
+
+  Future<bool> _confirmDiscardIfNeeded(BuildContext context) async {
+    if (!_controller.isDirty) {
+      return true;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Descartar alterações?'),
+        content: const Text(
+          'Existem alterações não salvas nesta consulta.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Continuar editando'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Descartar'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+}
+
+class _ConsultationsListPane extends StatelessWidget {
+  const _ConsultationsListPane({
+    required this.controller,
+    required this.onCreate,
+    required this.onSelect,
+    required this.onToggleComparison,
+  });
+
+  final PatientConsultationsController controller;
+  final VoidCallback onCreate;
+  final ValueChanged<String> onSelect;
+  final ValueChanged<String> onToggleComparison;
+
+  @override
+  Widget build(BuildContext context) {
+    return _CardShell(
+      child: SizedBox(
+        height: 640,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Consultas',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: primaryBrownDark,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                FilledButton.icon(
+                  onPressed: onCreate,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Nova consulta'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Expanded(
+              child: _ConsultationsListBody(
+                controller: controller,
+                onSelect: onSelect,
+                onToggleComparison: onToggleComparison,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ConsultationsListBody extends StatelessWidget {
+  const _ConsultationsListBody({
+    required this.controller,
+    required this.onSelect,
+    required this.onToggleComparison,
+  });
+
+  final PatientConsultationsController controller;
+  final ValueChanged<String> onSelect;
+  final ValueChanged<String> onToggleComparison;
+
+  @override
+  Widget build(BuildContext context) {
+    if (controller.isListLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (controller.listError != null && controller.items.isEmpty) {
+      return _InlineErrorState(
+        message: controller.listError!,
+        onRetry: controller.retryList,
+      );
+    }
+    if (controller.items.isEmpty) {
+      return const _EmptyState(
+        title: 'Nenhuma consulta registrada',
+        body: 'Crie a primeira consulta para iniciar o histórico de atendimentos.',
+      );
+    }
+
+    return Scrollbar(
+      child: ListView(
+        children: [
+          for (final item in controller.items) ...[
+            _ConsultationHistoryTile(
+              consultation: item,
+              isActive: controller.activeConsultation?.id == item.id &&
+                  controller.mode == PatientConsultationViewMode.reading,
+              isSelectedForComparison: controller.isSelectedForComparison(item.id),
+              onTap: () => onSelect(item.id),
+              onToggleComparison: () => onToggleComparison(item.id),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (controller.listError != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                controller.listError!,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: errorText,
+                ),
+              ),
+            ),
+          if (controller.hasMore)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton(
+                onPressed: controller.isLoadingMore ? null : controller.loadMore,
+                child: Text(
+                  controller.isLoadingMore ? 'Carregando...' : 'Carregar mais',
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ConsultationHistoryTile extends StatelessWidget {
+  const _ConsultationHistoryTile({
+    required this.consultation,
+    required this.isActive,
+    required this.isSelectedForComparison,
+    required this.onTap,
+    required this.onToggleComparison,
+  });
+
+  final ConsultationResponse consultation;
+  final bool isActive;
+  final bool isSelectedForComparison;
+  final VoidCallback onTap;
+  final VoidCallback onToggleComparison;
+
+  @override
+  Widget build(BuildContext context) {
+    final date = consultation.consultationDate?.toDateTime();
+    final complaint = (consultation.chiefComplaint ?? '').trim();
+    final conduct = (consultation.conduct ?? '').trim();
+    final exam = (consultation.physicalExam ?? '').trim();
+    return Material(
+      color: isActive ? nudeAccentSoft : Colors.white,
+      borderRadius: BorderRadius.circular(22),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(22),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: isActive
+                  ? primaryBrown
+                  : isSelectedForComparison
+                      ? successBorder
+                      : nudeAccent,
+              width: isActive ? 1.5 : 1,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                date == null ? 'Consulta sem data' : _formatDate(date),
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: primaryBrown,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      complaint.isEmpty ? 'Consulta sem queixa principal' : complaint,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: primaryBrownDark,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  OutlinedButton(
+                    onPressed: onToggleComparison,
+                    child: Text(isSelectedForComparison ? 'Remover' : 'Comparar'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                conduct.isNotEmpty
+                    ? conduct
+                    : exam.isNotEmpty
+                        ? exam
+                        : 'Sem resumo clínico disponível.',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: nudeTextMuted,
+                  height: 1.45,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ConsultationMainPane extends StatefulWidget {
+  const _ConsultationMainPane({
+    required this.controller,
+    required this.onOpenEvolution,
+  });
+
+  final PatientConsultationsController controller;
+  final ValueChanged<ClinicalEvolution> onOpenEvolution;
+
+  @override
+  State<_ConsultationMainPane> createState() => _ConsultationMainPaneState();
+}
+
+class _ConsultationMainPaneState extends State<_ConsultationMainPane> {
+  late final TextEditingController _chiefComplaintController;
+  late final TextEditingController _physicalExamController;
+  late final TextEditingController _conductController;
+
+  @override
+  void initState() {
+    super.initState();
+    _chiefComplaintController = TextEditingController();
+    _physicalExamController = TextEditingController();
+    _conductController = TextEditingController();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ConsultationMainPane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncControllers();
+  }
+
+  @override
+  void dispose() {
+    _chiefComplaintController.dispose();
+    _physicalExamController.dispose();
+    _conductController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _syncControllers();
+    final controller = widget.controller;
+    final editable = controller.mode != PatientConsultationViewMode.reading;
+    final active = controller.activeConsultation;
+
+    return KeyedSubtree(
+      key: const ValueKey<String>('consultation-main-pane'),
+      child: _CardShell(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  controller.mode == PatientConsultationViewMode.creating
+                      ? 'Nova consulta'
+                      : 'Detalhe da consulta',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: primaryBrownDark,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (controller.mode == PatientConsultationViewMode.reading)
+                FilledButton.icon(
+                  onPressed: active == null ? null : controller.startEdit,
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Editar'),
+                ),
+              if (editable) ...[
+                TextButton(
+                  onPressed: controller.isSubmitting ? null : controller.cancelEditing,
+                  child: const Text('Cancelar'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: controller.isSubmitting ? null : controller.submit,
+                  child: Text(controller.isSubmitting ? 'Salvando...' : 'Salvar'),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 18),
+          if (controller.detailError != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                controller.detailError!,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: errorText,
+                ),
+              ),
+            ),
+          if (controller.submitError != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                controller.submitError!,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: errorText,
+                ),
+              ),
+            ),
+          if (controller.isDetailLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 48),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (active == null && controller.mode == PatientConsultationViewMode.reading)
+            const _EmptyState(
+              title: 'Selecione uma consulta',
+              body: 'Abra um item da lista ou crie uma nova consulta.',
+            )
+          else ...[
+            _ConsultationDateField(
+              value: controller.consultationDate,
+              readOnly: !editable,
+              onChanged: controller.updateConsultationDate,
+            ),
+            const SizedBox(height: 16),
+            _TextAreaField(
+              label: 'Queixa principal',
+              controller: _chiefComplaintController,
+              readOnly: !editable,
+              minLines: 2,
+              onChanged: controller.updateChiefComplaint,
+            ),
+            const SizedBox(height: 16),
+            _TextAreaField(
+              label: 'Exame físico',
+              controller: _physicalExamController,
+              readOnly: !editable,
+              minLines: 4,
+              onChanged: controller.updatePhysicalExam,
+            ),
+            const SizedBox(height: 16),
+            _TextAreaField(
+              label: 'Conduta',
+              controller: _conductController,
+              readOnly: !editable,
+              minLines: 4,
+              onChanged: controller.updateConduct,
+            ),
+            const SizedBox(height: 20),
+            _LinkedEvolutionsBlock(
+              items: controller.linkedEvolutions,
+              isLoading: controller.isLinkedEvolutionsLoading,
+              onOpen: widget.onOpenEvolution,
+            ),
+          ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _syncControllers() {
+    final controller = widget.controller;
+    if (_chiefComplaintController.text != controller.chiefComplaint) {
+      _chiefComplaintController.text = controller.chiefComplaint;
+      _chiefComplaintController.selection = TextSelection.collapsed(
+        offset: _chiefComplaintController.text.length,
+      );
+    }
+    if (_physicalExamController.text != controller.physicalExam) {
+      _physicalExamController.text = controller.physicalExam;
+      _physicalExamController.selection = TextSelection.collapsed(
+        offset: _physicalExamController.text.length,
+      );
+    }
+    if (_conductController.text != controller.conduct) {
+      _conductController.text = controller.conduct;
+      _conductController.selection = TextSelection.collapsed(
+        offset: _conductController.text.length,
+      );
+    }
+  }
+}
+
+class _LinkedEvolutionsBlock extends StatelessWidget {
+  const _LinkedEvolutionsBlock({
+    required this.items,
+    required this.isLoading,
+    required this.onOpen,
+  });
+
+  final List<ClinicalEvolution> items;
+  final bool isLoading;
+  final ValueChanged<ClinicalEvolution> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: nudeAccentSoft,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: nudeAccent),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Evoluções vinculadas',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: primaryBrownDark,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (isLoading)
+            const Center(child: CircularProgressIndicator())
+          else if (items.isEmpty)
+            Text(
+              'Nenhuma evolução vinculada a esta consulta.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: nudeTextMuted,
+              ),
+            )
+          else
+            for (final item in items) ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${item.originLabel} • ${_formatDateTime(item.occurredAt)}',
+                          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                            color: primaryBrown,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          item.content.trim().isEmpty
+                              ? 'Evolução sem conteúdo.'
+                              : item.content.trim(),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: primaryBrownDark,
+                            height: 1.45,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  TextButton(
+                    onPressed: () => onOpen(item),
+                    child: const Text('Abrir em evoluções'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+            ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ConsultationComparisonBlock extends StatelessWidget {
+  const _ConsultationComparisonBlock({
+    required this.controller,
+    required this.compact,
+  });
+
+  final PatientConsultationsController controller;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = controller.comparisonItems;
+    return KeyedSubtree(
+      key: const ValueKey<String>('consultation-comparison-pane'),
+      child: _CardShell(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+          Text(
+            'Comparação de consultas',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              color: primaryBrownDark,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Selecione até 3 consultas na lista lateral para comparar.',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: nudeTextMuted,
+            ),
+          ),
+          const SizedBox(height: 18),
+          if (items.isEmpty)
+            const _EmptyState(
+              title: 'Nenhuma consulta em comparação',
+              body: 'Use o controle "Comparar" em cada item da lista.',
+            )
+          else if (compact)
+            SizedBox(
+              height: 320,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: items.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
+                itemBuilder: (context, index) => SizedBox(
+                  width: 320,
+                  child: _ComparisonCard(
+                    consultation: items[index],
+                    onRemove: () => controller.toggleComparison(items[index].id),
+                  ),
+                ),
+              ),
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var index = 0; index < items.length; index++) ...[
+                  Expanded(
+                    child: _ComparisonCard(
+                      consultation: items[index],
+                      onRemove: () => controller.toggleComparison(items[index].id),
+                    ),
+                  ),
+                  if (index < items.length - 1) const SizedBox(width: 12),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ComparisonCard extends StatelessWidget {
+  const _ComparisonCard({
+    required this.consultation,
+    required this.onRemove,
+  });
+
+  final ConsultationResponse consultation;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final date = consultation.consultationDate?.toDateTime();
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFCF8F2),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: nudeAccent),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  date == null ? 'Consulta sem data' : _formatDate(date),
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: primaryBrown,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: onRemove,
+                child: const Text('Remover'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _ComparisonField(
+            label: 'Queixa principal',
+            value: consultation.chiefComplaint,
+            emptyText: 'Queixa principal não informada.',
+          ),
+          const SizedBox(height: 12),
+          _ComparisonField(
+            label: 'Exame físico',
+            value: consultation.physicalExam,
+            emptyText: 'Exame físico não informado.',
+          ),
+          const SizedBox(height: 12),
+          _ComparisonField(
+            label: 'Conduta',
+            value: consultation.conduct,
+            emptyText: 'Conduta não informada.',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ComparisonField extends StatelessWidget {
+  const _ComparisonField({
+    required this.label,
+    required this.value,
+    required this.emptyText,
+  });
+
+  final String label;
+  final String? value;
+  final String emptyText;
+
+  @override
+  Widget build(BuildContext context) {
+    final normalized = value?.trim() ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+            color: primaryBrownDark,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          normalized.isEmpty ? emptyText : normalized,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: nudeTextMuted,
+            height: 1.45,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ConsultationDateField extends StatelessWidget {
+  const _ConsultationDateField({
+    required this.value,
+    required this.readOnly,
+    required this.onChanged,
+  });
+
+  final DateTime? value;
+  final bool readOnly;
+  final ValueChanged<DateTime?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: readOnly ? null : () async {
+        final now = value ?? DateTime.now();
+        final picked = await showDatePicker(
+          context: context,
+          initialDate: now,
+          firstDate: DateTime(1900),
+          lastDate: DateTime(2100),
+        );
+        if (picked != null) {
+          onChanged(picked);
+        }
+      },
+      child: InputDecorator(
+        decoration: const InputDecoration(labelText: 'Data da consulta'),
+        child: Text(value == null ? 'Não informada' : _formatDate(value!)),
+      ),
+    );
+  }
+}
+
+class _TextAreaField extends StatelessWidget {
+  const _TextAreaField({
+    required this.label,
+    required this.controller,
+    required this.readOnly,
+    required this.onChanged,
+    this.minLines = 3,
+  });
+
+  final String label;
+  final TextEditingController controller;
+  final bool readOnly;
+  final ValueChanged<String> onChanged;
+  final int minLines;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      readOnly: readOnly,
+      minLines: minLines,
+      maxLines: null,
+      onChanged: onChanged,
+      decoration: InputDecoration(labelText: label, alignLabelWithHint: true),
+    );
+  }
+}
+
+class _CardShell extends StatelessWidget {
+  const _CardShell({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: nudeAccent),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _InlineErrorState extends StatelessWidget {
+  const _InlineErrorState({
+    required this.message,
+    required this.onRetry,
+  });
+
+  final String message;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: errorText,
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: onRetry,
+            child: const Text('Tentar novamente'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({
+    required this.title,
+    required this.body,
+  });
+
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: primaryBrownDark,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              body,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: nudeTextMuted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _formatDate(DateTime date) {
+  final day = date.day.toString().padLeft(2, '0');
+  final month = date.month.toString().padLeft(2, '0');
+  return '$day/$month/${date.year}';
+}
+
+String _formatDateTime(DateTime date) {
+  final time =
+      '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+  return '${_formatDate(date.toLocal())} $time';
+}

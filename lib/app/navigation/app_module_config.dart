@@ -59,7 +59,7 @@ const appModules = <AppModuleDefinition>[
     label: 'Prontuário',
     icon: Icons.folder_open_outlined,
     baseRoute: '/prontuario',
-    summary: 'Núcleo clínico com histórico do paciente, documentos e evolução.',
+    summary: '',
     sections: [
       AppSectionDefinition(
         id: 'resumo',
@@ -94,6 +94,23 @@ const appModules = <AppModuleDefinition>[
         insightTitle: 'Critério de uso',
         insightBody:
             'A seção deve priorizar clareza e edição rápida, reduzindo fricção para atualização cadastral.',
+      ),
+      AppSectionDefinition(
+        id: 'consultas',
+        label: 'Consultas',
+        pathSegment: 'consultas',
+        title: 'Consultas',
+        description:
+            'Atendimentos médicos registrados separadamente das evoluções clínicas.',
+        panelTitle: 'Estrutura prevista',
+        panelItems: [
+          'Lista de consultas por data',
+          'Abertura de detalhes e condutas',
+          'Relação opcional com evoluções vinculadas',
+        ],
+        insightTitle: 'Separação de domínio',
+        insightBody:
+            'Consulta e evolução clínica precisam coexistir sem compartilhar a mesma fonte de dados.',
       ),
       AppSectionDefinition(
         id: 'evolucoes',
@@ -171,7 +188,7 @@ const appModules = <AppModuleDefinition>[
     icon: Icons.photo_library_outlined,
     baseRoute: '/fotos-gerais',
     summary:
-        'Visão global de acervo fotográfico do médico com filtros e organização por tags.',
+        '',
     sections: [
       AppSectionDefinition(
         id: 'galeria',
@@ -215,7 +232,7 @@ const appModules = <AppModuleDefinition>[
     icon: Icons.calendar_month_outlined,
     baseRoute: '/agenda',
     summary:
-        'Organização das consultas e acompanhamento da operação clínica por janelas de tempo.',
+        '',
     sections: [
       AppSectionDefinition(
         id: 'semanal',

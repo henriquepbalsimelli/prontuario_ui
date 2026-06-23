@@ -110,20 +110,7 @@ Tarefas:
 
 Resultado esperado:
 
-- visão inicial do caso com atalhos e sinais recentes
-
-Arquivos-alvo:
-
-- novo arquivo sugerido: `prontuario_ui/lib/features/prontuario/sections/patient_summary_section.dart`
-- `prontuario_ui/lib/app/session/app_session_controller.dart` ou controller extraído
-
-Tarefas:
-
-- Exibir dados principais do paciente
-- Exibir últimas consultas
-- Exibir fotos recentes
-- Exibir lesões recentes ou contagem resumida
-- Criar atalhos para `Evoluções`, `Fotos` e `Linha do Tempo`
+- Ainda será definido
 
 ### História 3.2: Implementar `Dados do Paciente`
 
@@ -144,6 +131,23 @@ Tarefas:
 - Preparar componente para modo leitura e modo edição
 - Mapear claramente lacunas entre resposta da API e necessidade de tela
 
+### História 3.3: Implementar `Consultas`
+
+Resultado esperado:
+
+- área própria para atendimentos médicos, separada das evoluções clínicas
+
+Documento detalhado:
+
+- `prontuario_ui/ai_docs/features/task_consultations_ui.md`
+
+Tarefas:
+
+- Adicionar `Consultas` ao menu lateral do prontuário
+- Implementar lista, detalhe, criação e edição de consultas
+- Exibir evoluções vinculadas sem incorporá-las ao modelo da consulta
+- Permitir navegação da consulta para a evolução vinculada
+
 ---
 
 ## Épico 4: Evoluções clínicas
@@ -161,12 +165,12 @@ Arquivos-alvo:
 
 Tarefas:
 
-- Renderizar consultas em ordem cronológica
+- Renderizar evoluções reais em ordem cronológica
 - Exibir resumo clínico por item
 - Criar seleção visual da evolução ativa
 - Tratar estados de lista vazia e erro
 
-### História 4.2: Implementar criação de nova anamnese
+### História 4.2: Implementar criação de nova evolução clínica
 
 Resultado esperado:
 
@@ -180,7 +184,7 @@ Arquivos-alvo:
 Tarefas:
 
 - Criar botão de adição de nova evolução
-- Montar formulário inicial de anamnese
+- Montar formulário de evolução clínica
 - Definir payload mínimo para integração com backend
 - Preparar submissão e feedback visual
 

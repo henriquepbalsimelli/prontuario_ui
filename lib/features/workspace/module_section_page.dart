@@ -5,6 +5,10 @@ import '../../app/app_theme.dart';
 import '../../app/navigation/app_module_config.dart';
 import '../../app/session/app_session_controller.dart';
 import '../../app/session/patient_context.dart';
+import '../prontuario/controllers/patient_evolutions_api.dart';
+import '../prontuario/models/clinical_evolution.dart';
+import '../prontuario/sections/patient_consultations_section.dart';
+import '../prontuario/sections/patient_evolutions_section.dart';
 import '../prontuario/sections/patient_summary_section.dart';
 
 class ModuleSectionPage extends StatefulWidget {
@@ -13,11 +17,13 @@ class ModuleSectionPage extends StatefulWidget {
     required this.sessionController,
     required this.module,
     required this.section,
+    this.initialEvolutionId,
   });
 
   final AppSessionController sessionController;
   final AppModuleDefinition module;
   final AppSectionDefinition section;
+  final String? initialEvolutionId;
 
   @override
   State<ModuleSectionPage> createState() => _ModuleSectionPageState();
@@ -45,8 +51,26 @@ class _ModuleSectionPageState extends State<ModuleSectionPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final patient = widget.sessionController.selectedPatient;
+    final hideSectionChrome = widget.section.id == 'evolucoes';
+    final isAgendaModule = widget.module.id == 'agenda';
+    final isGeneralPhotosModule = widget.module.id == 'fotos-gerais';
+    final hidePatientBanner = const {
+      'resumo',
+      'dados',
+      'consultas',
+      'documentos',
+      'linha-do-tempo',
+      'registros-fotograficos',
+    }.contains(widget.section.id) || isAgendaModule || isGeneralPhotosModule;
+    final hideMetricsRow = const {
+      'resumo',
+      'dados',
+      'consultas',
+      'documentos',
+      'linha-do-tempo',
+      'registros-fotograficos',
+    }.contains(widget.section.id) || isAgendaModule || isGeneralPhotosModule;
 
     return FutureBuilder<_SectionRealtimeData>(
       future: _dataFuture,
@@ -56,36 +80,10 @@ class _ModuleSectionPageState extends State<ModuleSectionPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                widget.module.label,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: nudeTextMuted,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.3,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                widget.section.title,
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  color: primaryBrownDark,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 12),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
-                child: Text(
-                  widget.section.description,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: nudeTextMuted,
-                    height: 1.45,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              if (patient != null) _PatientBanner(patient: patient),
-              const SizedBox(height: 20),
+              if (!hideSectionChrome && !hidePatientBanner && patient != null) ...[
+                _PatientBanner(patient: patient),
+                const SizedBox(height: 20),
+              ],
               if (snapshot.connectionState != ConnectionState.done)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 48),
@@ -97,15 +95,20 @@ class _ModuleSectionPageState extends State<ModuleSectionPage> {
                   onRetry: _reload,
                 )
               else ...[
-                _MetricsRow(
-                  data: snapshot.data ?? const _SectionRealtimeData.empty(),
-                ),
-                const SizedBox(height: 20),
+                if (!hideMetricsRow && !hideSectionChrome) ...[
+                  _MetricsRow(
+                    data: snapshot.data ?? const _SectionRealtimeData.empty(),
+                  ),
+                  const SizedBox(height: 20),
+                ],
                 _SectionContent(
+                  sessionController: widget.sessionController,
                   module: widget.module,
                   section: widget.section,
                   patient: patient,
                   data: snapshot.data ?? const _SectionRealtimeData.empty(),
+                  onPatientUpdated: _reload,
+                  initialEvolutionId: widget.initialEvolutionId,
                 ),
               ],
             ],
@@ -117,29 +120,50 @@ class _ModuleSectionPageState extends State<ModuleSectionPage> {
 
   Future<_SectionRealtimeData> _loadData() async {
     final needConsultations = _needsConsultations();
+    final needEvolutions = _needsEvolutions();
     final needImages = _needsImages();
     final needLesions = _needsLesions();
 
     final consultationsFuture = needConsultations
         ? widget.sessionController.fetchConsultationsForSelectedPatient()
         : Future.value(const <ConsultationResponse>[]);
+    final evolutionsFuture = needEvolutions && widget.sessionController.selectedPatient != null
+        ? DioPatientEvolutionsApi(
+            sessionController: widget.sessionController,
+          ).listEvolutions(
+            patientId: widget.sessionController.selectedPatient!.id,
+            page: 1,
+            pageSize: 20,
+          )
+        : Future.value(const <ClinicalEvolution>[]);
     final imagesFuture = needImages
         ? widget.sessionController.fetchImagesForSelectedPatient()
         : Future.value(const <ImageResponse>[]);
     final lesionsFuture = needLesions
         ? widget.sessionController.fetchLesionsForSelectedPatient()
         : Future.value(const <LesionResponse>[]);
+    final patientDetailsFuture =
+        widget.section.id == 'dados' &&
+            widget.sessionController.selectedPatient != null
+        ? widget.sessionController.fetchSelectedPatientDetails()
+        : Future<PatientContext?>.value(
+            widget.sessionController.selectedPatient,
+          );
 
     final results = await Future.wait<dynamic>([
       consultationsFuture,
+      evolutionsFuture,
       imagesFuture,
       lesionsFuture,
+      patientDetailsFuture,
     ]);
 
     return _SectionRealtimeData(
       consultations: results[0] as List<ConsultationResponse>,
-      images: results[1] as List<ImageResponse>,
-      lesions: results[2] as List<LesionResponse>,
+      evolutions: results[1] as List<ClinicalEvolution>,
+      images: results[2] as List<ImageResponse>,
+      lesions: results[3] as List<LesionResponse>,
+      patient: results[4] as PatientContext?,
     );
   }
 
@@ -148,10 +172,15 @@ class _ModuleSectionPageState extends State<ModuleSectionPage> {
         const {
           'resumo',
           'dados',
+          'consultas',
           'evolucoes',
           'documentos',
           'linha-do-tempo',
         }.contains(widget.section.id);
+  }
+
+  bool _needsEvolutions() {
+    return const {'resumo', 'evolucoes'}.contains(widget.section.id);
   }
 
   bool _needsImages() {
@@ -176,25 +205,76 @@ class _ModuleSectionPageState extends State<ModuleSectionPage> {
 
 class _SectionContent extends StatelessWidget {
   const _SectionContent({
+    required this.sessionController,
     required this.module,
     required this.section,
     required this.patient,
     required this.data,
+    required this.onPatientUpdated,
+    required this.initialEvolutionId,
   });
 
+  final AppSessionController sessionController;
   final AppModuleDefinition module;
   final AppSectionDefinition section;
   final PatientContext? patient;
   final _SectionRealtimeData data;
+  final VoidCallback onPatientUpdated;
+  final String? initialEvolutionId;
 
   @override
   Widget build(BuildContext context) {
+    if (module.id == 'agenda') {
+      return const SizedBox.shrink();
+    }
+
+    if (module.id == 'fotos-gerais') {
+      return const SizedBox.shrink();
+    }
+
+    if (const {
+      'resumo',
+      'documentos',
+      'linha-do-tempo',
+      'registros-fotograficos',
+    }.contains(section.id)) {
+      return const SizedBox.shrink();
+    }
+
     if (section.id == 'resumo' && patient != null) {
       return PatientSummarySection(
         patient: patient!,
+        evolutions: data.evolutions,
         consultations: data.consultations,
         images: data.images,
         lesions: data.lesions,
+      );
+    }
+
+    if (section.id == 'evolucoes' && patient != null) {
+      final currentPatient = patient!;
+      return PatientEvolutionsSection(
+        key: ValueKey<String>('patient-evolutions-${currentPatient.id}'),
+        sessionController: sessionController,
+        patientId: currentPatient.id,
+        initialEvolutionId: initialEvolutionId,
+      );
+    }
+
+    if (section.id == 'consultas' && patient != null) {
+      final currentPatient = patient!;
+      return PatientConsultationsSection(
+        key: ValueKey<String>('patient-consultations-${currentPatient.id}'),
+        sessionController: sessionController,
+        patientId: currentPatient.id,
+      );
+    }
+
+    if (section.id == 'dados' && data.patient != null) {
+      return _PatientDetailsCard(
+        sessionController: sessionController,
+        patient: data.patient!,
+        onUpdated: onPatientUpdated,
       );
     }
 
@@ -296,19 +376,493 @@ class _PatientBanner extends StatelessWidget {
               ],
             ),
           ),
-          Text(
-            [
-              patient.phone,
-              patient.gender,
-            ].whereType<String>().where((item) => item.isNotEmpty).join(' • '),
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: nudeTextMuted),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                [patient.phone, patient.gender]
+                    .whereType<String>()
+                    .where((item) => item.isNotEmpty)
+                    .join(' • '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.right,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: nudeTextMuted),
+              ),
+            ),
           ),
         ],
       ),
     );
   }
+}
+
+class _PatientDetailsCard extends StatelessWidget {
+  const _PatientDetailsCard({
+    required this.sessionController,
+    required this.patient,
+    required this.onUpdated,
+  });
+
+  final AppSessionController sessionController;
+  final PatientContext patient;
+  final VoidCallback onUpdated;
+
+  @override
+  Widget build(BuildContext context) {
+    final details = [
+      _PatientDetailItem('Nome', patient.name),
+      _PatientDetailItem(
+        'Data de nascimento',
+        patient.birthDate == null ? null : _formatDate(patient.birthDate!),
+      ),
+      _PatientDetailItem('Gênero', patient.gender),
+      _PatientDetailItem('Telefone', patient.phone),
+    ];
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: nudeAccent),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Dados cadastrais',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: primaryBrownDark,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: () => _openEditDialog(context),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Editar'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 720;
+              final children = [
+                for (final detail in details)
+                  _PatientDetailTile(label: detail.label, value: detail.value),
+              ];
+
+              if (compact) {
+                return Column(children: children);
+              }
+
+              return Wrap(
+                spacing: 14,
+                runSpacing: 14,
+                children: [
+                  for (final detail in details)
+                    SizedBox(
+                      width: (constraints.maxWidth - 14) / 2,
+                      child: _PatientDetailTile(
+                        label: detail.label,
+                        value: detail.value,
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'Observações',
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: nudeTextMuted,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            patient.notes?.trim().isNotEmpty == true
+                ? patient.notes!.trim()
+                : 'Sem observações cadastradas.',
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+              color: patient.notes?.trim().isNotEmpty == true
+                  ? primaryBrownDark
+                  : nudeTextMuted,
+              height: 1.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openEditDialog(BuildContext context) async {
+    final updated = await showDialog<PatientContext>(
+      context: context,
+      builder: (context) => _EditPatientDialog(
+        sessionController: sessionController,
+        patient: patient,
+      ),
+    );
+
+    if (updated != null) {
+      onUpdated();
+    }
+  }
+}
+
+class _PatientDetailItem {
+  const _PatientDetailItem(this.label, this.value);
+
+  final String label;
+  final String? value;
+}
+
+class _PatientDetailTile extends StatelessWidget {
+  const _PatientDetailTile({required this.label, required this.value});
+
+  final String label;
+  final String? value;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasValue = value?.trim().isNotEmpty == true;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: nudeAccentSoft,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: nudeAccent),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: nudeTextMuted,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            hasValue ? value!.trim() : 'Não informado',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: hasValue ? primaryBrownDark : nudeTextMuted,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EditPatientDialog extends StatefulWidget {
+  const _EditPatientDialog({
+    required this.sessionController,
+    required this.patient,
+  });
+
+  final AppSessionController sessionController;
+  final PatientContext patient;
+
+  @override
+  State<_EditPatientDialog> createState() => _EditPatientDialogState();
+}
+
+class _EditPatientDialogState extends State<_EditPatientDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
+  final _birthDateController = TextEditingController();
+  final _genderController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _notesController = TextEditingController();
+
+  DateTime? _birthDate;
+  bool _isSaving = false;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _birthDate = widget.patient.birthDate;
+    _nameController.text = widget.patient.name;
+    _birthDateController.text = _birthDate == null
+        ? ''
+        : _formatDate(_birthDate!);
+    _genderController.text = widget.patient.gender ?? '';
+    _phoneController.text = widget.patient.phone ?? '';
+    _notesController.text = widget.patient.notes ?? '';
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _birthDateController.dispose();
+    _genderController.dispose();
+    _phoneController.dispose();
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Editar paciente',
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          color: primaryBrownDark,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Fechar',
+                      onPressed: _isSaving
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                TextFormField(
+                  controller: _nameController,
+                  enabled: !_isSaving,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'Nome',
+                    hintText: 'Nome completo do paciente',
+                  ),
+                  maxLength: 255,
+                  validator: (value) {
+                    final name = value?.trim() ?? '';
+                    if (name.isEmpty) {
+                      return 'Informe o nome do paciente.';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  readOnly: true,
+                  enabled: !_isSaving,
+                  controller: _birthDateController,
+                  decoration: InputDecoration(
+                    labelText: 'Data de nascimento',
+                    hintText: 'Opcional',
+                    suffixIcon: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_birthDate != null)
+                          IconButton(
+                            tooltip: 'Limpar data',
+                            onPressed: _isSaving ? null : _clearBirthDate,
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                        IconButton(
+                          tooltip: 'Selecionar data',
+                          onPressed: _isSaving ? null : _pickBirthDate,
+                          icon: const Icon(Icons.calendar_month_outlined),
+                        ),
+                      ],
+                    ),
+                  ),
+                  onTap: _isSaving ? null : _pickBirthDate,
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _genderController,
+                        enabled: !_isSaving,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Gênero',
+                          hintText: 'Opcional',
+                        ),
+                        maxLength: 30,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _phoneController,
+                        enabled: !_isSaving,
+                        keyboardType: TextInputType.phone,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Telefone',
+                          hintText: 'Opcional',
+                        ),
+                        maxLength: 40,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _notesController,
+                  enabled: !_isSaving,
+                  minLines: 3,
+                  maxLines: 5,
+                  decoration: const InputDecoration(
+                    labelText: 'Observações',
+                    hintText: 'Opcional',
+                  ),
+                ),
+                if (_errorMessage != null) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: errorSurface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: errorBorder),
+                    ),
+                    child: Text(
+                      _errorMessage!,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: errorText,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 22),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: _isSaving
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      child: const Text('Cancelar'),
+                    ),
+                    const SizedBox(width: 12),
+                    FilledButton.icon(
+                      onPressed: _isSaving ? null : _submit,
+                      icon: _isSaving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.save_outlined),
+                      label: Text(_isSaving ? 'Salvando' : 'Salvar'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickBirthDate() async {
+    final now = DateTime.now();
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _birthDate ?? DateTime(now.year - 30, now.month, now.day),
+      firstDate: DateTime(1900),
+      lastDate: now,
+    );
+
+    if (selected == null || !mounted) {
+      return;
+    }
+
+    setState(() {
+      _birthDate = selected;
+      _birthDateController.text = _formatDate(selected);
+    });
+  }
+
+  void _clearBirthDate() {
+    setState(() {
+      _birthDate = null;
+      _birthDateController.clear();
+    });
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    setState(() {
+      _isSaving = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final patient = await widget.sessionController.updatePatient(
+        patientId: widget.patient.id,
+        name: _nameController.text.trim(),
+        birthDate: _birthDate,
+        gender: _emptyToNull(_genderController.text),
+        phone: _emptyToNull(_phoneController.text),
+        notes: _emptyToNull(_notesController.text),
+      );
+
+      if (!mounted) {
+        return;
+      }
+      Navigator.of(context).pop(patient);
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _errorMessage = error.toString();
+        _isSaving = false;
+      });
+    }
+  }
+
+  String? _emptyToNull(String value) {
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+}
+
+String _formatDate(DateTime date) {
+  final year = date.year.toString().padLeft(4, '0');
+  final month = date.month.toString().padLeft(2, '0');
+  final day = date.day.toString().padLeft(2, '0');
+  return '$year-$month-$day';
 }
 
 class _MetricsRow extends StatelessWidget {
@@ -319,6 +873,7 @@ class _MetricsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final metrics = [
+      _MetricItem('Evoluções', data.evolutions.length.toString()),
       _MetricItem('Consultas', data.consultations.length.toString()),
       _MetricItem('Imagens', data.images.length.toString()),
       _MetricItem('Lesões', data.lesions.length.toString()),
@@ -706,19 +1261,28 @@ class _LoadErrorCard extends StatelessWidget {
 class _SectionRealtimeData {
   const _SectionRealtimeData({
     required this.consultations,
+    required this.evolutions,
     required this.images,
     required this.lesions,
+    required this.patient,
   });
 
   const _SectionRealtimeData.empty()
     : consultations = const [],
+      evolutions = const [],
       images = const [],
-      lesions = const [];
+      lesions = const [],
+      patient = null;
 
   final List<ConsultationResponse> consultations;
+  final List<ClinicalEvolution> evolutions;
   final List<ImageResponse> images;
   final List<LesionResponse> lesions;
+  final PatientContext? patient;
 
   bool get isEmpty =>
-      consultations.isEmpty && images.isEmpty && lesions.isEmpty;
+      consultations.isEmpty &&
+      evolutions.isEmpty &&
+      images.isEmpty &&
+      lesions.isEmpty;
 }

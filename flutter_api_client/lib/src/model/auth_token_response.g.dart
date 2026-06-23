@@ -10,6 +10,8 @@ class _$AuthTokenResponse extends AuthTokenResponse {
   @override
   final String doctorId;
   @override
+  final BuiltMap<String, JsonObject?>? preferences;
+  @override
   final String accessToken;
   @override
   final String tokenType;
@@ -22,6 +24,7 @@ class _$AuthTokenResponse extends AuthTokenResponse {
 
   _$AuthTokenResponse._(
       {required this.doctorId,
+      this.preferences,
       required this.accessToken,
       required this.tokenType,
       required this.expiresIn})
@@ -39,6 +42,7 @@ class _$AuthTokenResponse extends AuthTokenResponse {
     if (identical(other, this)) return true;
     return other is AuthTokenResponse &&
         doctorId == other.doctorId &&
+        preferences == other.preferences &&
         accessToken == other.accessToken &&
         tokenType == other.tokenType &&
         expiresIn == other.expiresIn;
@@ -48,6 +52,7 @@ class _$AuthTokenResponse extends AuthTokenResponse {
   int get hashCode {
     var _$hash = 0;
     _$hash = $jc(_$hash, doctorId.hashCode);
+    _$hash = $jc(_$hash, preferences.hashCode);
     _$hash = $jc(_$hash, accessToken.hashCode);
     _$hash = $jc(_$hash, tokenType.hashCode);
     _$hash = $jc(_$hash, expiresIn.hashCode);
@@ -59,6 +64,7 @@ class _$AuthTokenResponse extends AuthTokenResponse {
   String toString() {
     return (newBuiltValueToStringHelper(r'AuthTokenResponse')
           ..add('doctorId', doctorId)
+          ..add('preferences', preferences)
           ..add('accessToken', accessToken)
           ..add('tokenType', tokenType)
           ..add('expiresIn', expiresIn))
@@ -73,6 +79,12 @@ class AuthTokenResponseBuilder
   String? _doctorId;
   String? get doctorId => _$this._doctorId;
   set doctorId(String? doctorId) => _$this._doctorId = doctorId;
+
+  MapBuilder<String, JsonObject?>? _preferences;
+  MapBuilder<String, JsonObject?> get preferences =>
+      _$this._preferences ??= MapBuilder<String, JsonObject?>();
+  set preferences(MapBuilder<String, JsonObject?>? preferences) =>
+      _$this._preferences = preferences;
 
   String? _accessToken;
   String? get accessToken => _$this._accessToken;
@@ -94,6 +106,7 @@ class AuthTokenResponseBuilder
     final $v = _$v;
     if ($v != null) {
       _doctorId = $v.doctorId;
+      _preferences = $v.preferences?.toBuilder();
       _accessToken = $v.accessToken;
       _tokenType = $v.tokenType;
       _expiresIn = $v.expiresIn;
@@ -120,6 +133,7 @@ class AuthTokenResponseBuilder
         _$AuthTokenResponse._(
           doctorId: BuiltValueNullFieldError.checkNotNull(
               doctorId, r'AuthTokenResponse', 'doctorId'),
+          preferences: _preferences?.build(),
           accessToken: BuiltValueNullFieldError.checkNotNull(
               accessToken, r'AuthTokenResponse', 'accessToken'),
           tokenType: BuiltValueNullFieldError.checkNotNull(

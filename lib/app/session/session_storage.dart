@@ -12,8 +12,10 @@ class SessionStorage {
   static const _dashboardOrderKey = 'preferences.dashboard_order';
   static const _selectedPatientIdKey = 'patient.selected.id';
   static const _selectedPatientNameKey = 'patient.selected.name';
+  static const _selectedPatientBirthDateKey = 'patient.selected.birth_date';
   static const _selectedPatientPhoneKey = 'patient.selected.phone';
   static const _selectedPatientGenderKey = 'patient.selected.gender';
+  static const _selectedPatientNotesKey = 'patient.selected.notes';
 
   static Future<void> save(StoredSession session) async {
     final prefs = await SharedPreferences.getInstance();
@@ -66,6 +68,14 @@ class SessionStorage {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_selectedPatientIdKey, patient.id);
     await prefs.setString(_selectedPatientNameKey, patient.name);
+    if (patient.birthDate != null) {
+      await prefs.setString(
+        _selectedPatientBirthDateKey,
+        _formatDate(patient.birthDate!),
+      );
+    } else {
+      await prefs.remove(_selectedPatientBirthDateKey);
+    }
     if (patient.phone != null) {
       await prefs.setString(_selectedPatientPhoneKey, patient.phone!);
     } else {
@@ -75,6 +85,11 @@ class SessionStorage {
       await prefs.setString(_selectedPatientGenderKey, patient.gender!);
     } else {
       await prefs.remove(_selectedPatientGenderKey);
+    }
+    if (patient.notes != null) {
+      await prefs.setString(_selectedPatientNotesKey, patient.notes!);
+    } else {
+      await prefs.remove(_selectedPatientNotesKey);
     }
   }
 
@@ -89,8 +104,10 @@ class SessionStorage {
     return PatientContext(
       id: id,
       name: name,
+      birthDate: _parseDate(prefs.getString(_selectedPatientBirthDateKey)),
       phone: prefs.getString(_selectedPatientPhoneKey),
       gender: prefs.getString(_selectedPatientGenderKey),
+      notes: prefs.getString(_selectedPatientNotesKey),
     );
   }
 
@@ -98,8 +115,10 @@ class SessionStorage {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_selectedPatientIdKey);
     await prefs.remove(_selectedPatientNameKey);
+    await prefs.remove(_selectedPatientBirthDateKey);
     await prefs.remove(_selectedPatientPhoneKey);
     await prefs.remove(_selectedPatientGenderKey);
+    await prefs.remove(_selectedPatientNotesKey);
   }
 
   static Future<void> clear() async {
@@ -110,5 +129,19 @@ class SessionStorage {
     await prefs.remove(_emailKey);
     await prefs.remove(_doctorIdKey);
     await clearSelectedPatient();
+  }
+
+  static DateTime? _parseDate(String? value) {
+    if (value == null || value.isEmpty) {
+      return null;
+    }
+    return DateTime.tryParse(value);
+  }
+
+  static String _formatDate(DateTime date) {
+    final year = date.year.toString().padLeft(4, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return '$year-$month-$day';
   }
 }

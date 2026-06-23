@@ -9,6 +9,7 @@ import 'package:openapi/api.dart';
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **doctorId** | **String** |  | 
+**preferences** | [**BuiltMap&lt;String, JsonObject&gt;**](JsonObject.md) |  | [optional] 
 **accessToken** | **String** |  | 
 **tokenType** | **String** |  | 
 **expiresIn** | **int** |  | 

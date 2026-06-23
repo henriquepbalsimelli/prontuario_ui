@@ -264,6 +264,7 @@ class PatientsApi {
   /// Parameters:
   /// * [page] 
   /// * [pageSize] 
+  /// * [name] 
   /// * [cancelToken] - A [CancelToken] that can be used to cancel the operation
   /// * [headers] - Can be used to add additional headers to the request
   /// * [extras] - Can be used to add flags to the request
@@ -276,6 +277,7 @@ class PatientsApi {
   Future<Response<BuiltList<PatientResponse>>> listPatientsPatientsGet({ 
     int? page = 1,
     int? pageSize = 20,
+    String? name,
     CancelToken? cancelToken,
     Map<String, dynamic>? headers,
     Map<String, dynamic>? extra,
@@ -305,6 +307,7 @@ class PatientsApi {
     final _queryParameters = <String, dynamic>{
       if (page != null) r'page': encodeQueryParameter(_serializers, page, const FullType(int)),
       if (pageSize != null) r'page_size': encodeQueryParameter(_serializers, pageSize, const FullType(int)),
+      if (name != null) r'name': encodeQueryParameter(_serializers, name, const FullType(String)),
     };
 
     final _response = await _dio.request<Object>(

@@ -3,27 +3,33 @@ import 'package:openapi/openapi.dart';
 
 import '../../../app/app_theme.dart';
 import '../../../app/session/patient_context.dart';
+import '../models/clinical_evolution.dart';
 
 class PatientSummarySection extends StatelessWidget {
   const PatientSummarySection({
     super.key,
     required this.patient,
+    required this.evolutions,
     required this.consultations,
     required this.images,
     required this.lesions,
   });
 
   final PatientContext patient;
+  final List<ClinicalEvolution> evolutions;
   final List<ConsultationResponse> consultations;
   final List<ImageResponse> images;
   final List<LesionResponse> lesions;
 
   @override
   Widget build(BuildContext context) {
+    final recentEvolutions = [...evolutions]
+      ..sort(
+        (a, b) => _evolutionSortValue(b).compareTo(_evolutionSortValue(a)),
+      );
     final recentConsultations = [...consultations]
       ..sort(
-        (a, b) =>
-            _consultationSortValue(b).compareTo(_consultationSortValue(a)),
+        (a, b) => _consultationSortValue(b).compareTo(_consultationSortValue(a)),
       );
     final recentImages = [...images]
       ..sort(
@@ -40,62 +46,58 @@ class PatientSummarySection extends StatelessWidget {
 
     return Column(
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              flex: 3,
-              child: _SummaryHeroCard(
-                patient: patient,
-                consultationCount: consultations.length,
-                imageCount: images.length,
-                lesionCount: lesions.length,
-                lastConsultation: recentConsultations.isEmpty
-                    ? null
-                    : recentConsultations.first,
-              ),
-            ),
-            const SizedBox(width: 18),
-            Expanded(
-              flex: 2,
-              child: _ClinicalSignalsCard(
-                consultations: consultations,
-                images: images,
-                lesions: lesions,
-              ),
-            ),
-          ],
+        _ClinicalSignalsCard(
+          evolutions: evolutions,
+          consultations: consultations,
+          images: images,
+          lesions: lesions,
         ),
         const SizedBox(height: 18),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        Wrap(
+          spacing: 18,
+          runSpacing: 18,
           children: [
-            Expanded(
-              child: _SummaryListCard<ConsultationResponse>(
+            SizedBox(
+              width: 420,
+              child: _SummaryListCard<ClinicalEvolution>(
                 title: 'Últimas evoluções',
                 emptyMessage: 'Nenhuma evolução retornada para este paciente.',
-                items: recentConsultations.take(3).toList(),
-                titleBuilder: (item) =>
-                    item.chiefComplaint?.trim().isNotEmpty == true
-                    ? item.chiefComplaint!.trim()
-                    : 'Consulta sem queixa principal',
+                items: recentEvolutions.take(3).toList(),
+                titleBuilder: (item) => item.originLabel,
                 subtitleBuilder: (item) {
-                  final pieces =
-                      [
-                            _formatDate(item.consultationDate?.toString()),
-                            _trimOrFallback(item.conduct, null),
-                          ]
-                          .whereType<String>()
-                          .where((item) => item.isNotEmpty)
-                          .toList();
+                  final pieces = [
+                    _formatDateTime(item.occurredAt.toLocal()),
+                    item.hasLinkedConsultation ? 'Consulta vinculada' : null,
+                    _trimOrFallback(item.content, null),
+                  ].whereType<String>().where((item) => item.isNotEmpty).toList();
                   return pieces.isEmpty
                       ? 'Sem detalhes complementares.'
                       : pieces.join(' • ');
                 },
               ),
             ),
-            const SizedBox(width: 18),
-            Expanded(
+            SizedBox(
+              width: 420,
+              child: _SummaryListCard<ConsultationResponse>(
+                title: 'Últimas consultas',
+                emptyMessage: 'Nenhuma consulta retornada para este paciente.',
+                items: recentConsultations.take(3).toList(),
+                titleBuilder: (item) => item.chiefComplaint?.trim().isNotEmpty == true
+                    ? item.chiefComplaint!.trim()
+                    : 'Consulta sem queixa principal',
+                subtitleBuilder: (item) {
+                  final pieces = [
+                    _formatDate(item.consultationDate?.toString()),
+                    _trimOrFallback(item.conduct, null),
+                  ].whereType<String>().where((item) => item.isNotEmpty).toList();
+                  return pieces.isEmpty
+                      ? 'Sem detalhes complementares.'
+                      : pieces.join(' • ');
+                },
+              ),
+            ),
+            SizedBox(
+              width: 420,
               child: _SummaryListCard<ImageResponse>(
                 title: 'Fotos recentes',
                 emptyMessage: 'Nenhuma imagem retornada para este paciente.',
@@ -105,15 +107,11 @@ class PatientSummarySection extends StatelessWidget {
                   _trimOrFallback(item.type, 'Imagem clínica'),
                 ),
                 subtitleBuilder: (item) {
-                  final pieces =
-                      [
-                            _trimOrFallback(item.type, null),
-                            _formatDateTime(item.createdAt),
-                            item.uploadStatus,
-                          ]
-                          .whereType<String>()
-                          .where((item) => item.isNotEmpty)
-                          .toList();
+                  final pieces = [
+                    _trimOrFallback(item.type, null),
+                    _formatDateTime(item.createdAt),
+                    item.uploadStatus,
+                  ].whereType<String>().where((item) => item.isNotEmpty).toList();
                   return pieces.isEmpty ? item.s3Key : pieces.join(' • ');
                 },
               ),
@@ -146,150 +144,21 @@ class PatientSummarySection extends StatelessWidget {
     final date = item.consultationDate?.toDateTime();
     return item.createdAt ?? date ?? DateTime(1900);
   }
-}
 
-class _SummaryHeroCard extends StatelessWidget {
-  const _SummaryHeroCard({
-    required this.patient,
-    required this.consultationCount,
-    required this.imageCount,
-    required this.lesionCount,
-    required this.lastConsultation,
-  });
-
-  final PatientContext patient;
-  final int consultationCount;
-  final int imageCount;
-  final int lesionCount;
-  final ConsultationResponse? lastConsultation;
-
-  @override
-  Widget build(BuildContext context) {
-    final details = [
-      patient.phone,
-      patient.gender,
-    ].whereType<String>().where((item) => item.isNotEmpty).join(' • ');
-
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [nudeAccentSoft, surfaceStrong],
-        ),
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: successBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.82),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              'Visão inicial do caso',
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: primaryBrownDark,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          Text(
-            patient.name,
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              color: primaryBrownDark,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          if (details.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              details,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyLarge?.copyWith(color: nudeTextMuted),
-            ),
-          ],
-          const SizedBox(height: 18),
-          Text(
-            lastConsultation == null
-                ? 'Ainda não há evolução registrada via API para este paciente.'
-                : 'Última evolução em ${_formatDate(lastConsultation!.consultationDate?.toString())} com foco em ${_trimOrFallback(lastConsultation!.chiefComplaint, 'atualização clínica geral')}.',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: primaryBrownDark,
-              height: 1.45,
-            ),
-          ),
-          const SizedBox(height: 22),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              _MiniMetric(
-                label: 'Consultas',
-                value: consultationCount.toString(),
-              ),
-              _MiniMetric(label: 'Imagens', value: imageCount.toString()),
-              _MiniMetric(label: 'Lesões', value: lesionCount.toString()),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MiniMetric extends StatelessWidget {
-  const _MiniMetric({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 120,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.82),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: nudeTextMuted,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              color: primaryBrownDark,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
-      ),
-    );
+  DateTime _evolutionSortValue(ClinicalEvolution item) {
+    return item.createdAt ?? item.occurredAt;
   }
 }
 
 class _ClinicalSignalsCard extends StatelessWidget {
   const _ClinicalSignalsCard({
+    required this.evolutions,
     required this.consultations,
     required this.images,
     required this.lesions,
   });
 
+  final List<ClinicalEvolution> evolutions;
   final List<ConsultationResponse> consultations;
   final List<ImageResponse> images;
   final List<LesionResponse> lesions;
@@ -304,9 +173,12 @@ class _ClinicalSignalsCard extends StatelessWidget {
         .length;
 
     final signals = <String>[
-      consultations.isEmpty
+      evolutions.isEmpty
           ? 'Sem evoluções registradas até agora.'
-          : '${consultations.length} evolução(ões) disponível(is) para leitura rápida.',
+          : '${evolutions.length} evolução(ões) disponível(is) para leitura rápida.',
+      consultations.isEmpty
+          ? 'Sem consultas registradas até agora.'
+          : '${consultations.length} consulta(s) disponível(is) no histórico separado.',
       images.isEmpty
           ? 'Sem fotos clínicas vinculadas ao caso.'
           : '$uploadedImages imagem(ns) com upload concluído no acervo do paciente.',

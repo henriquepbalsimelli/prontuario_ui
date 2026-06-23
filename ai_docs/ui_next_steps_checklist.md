@@ -35,7 +35,8 @@ Objetivo: entregar o primeiro fluxo clínico realmente utilizável.
 - Criar o layout de detalhe do paciente com navegação lateral interna
 - Implementar `Resumo do Prontuário`
 - Implementar `Dados do Paciente`
-- Implementar `Evoluções` com histórico por data e ação para nova anamnese
+- Implementar `Consultas` como área separada
+- Implementar `Evoluções` com histórico por data e ação para nova evolução clínica
 - Implementar comparação entre evoluções selecionadas
 
 Entregável esperado:
@@ -85,7 +86,8 @@ Entregável esperado:
 - [ ] Criar tela de detalhe do paciente com menu lateral clínico
 - [ ] Implementar `Resumo do Prontuário`
 - [ ] Implementar `Dados do Paciente`
-- [ ] Implementar `Evoluções` com ação para nova anamnese
+- [ ] Implementar `Consultas` como área separada
+- [ ] Implementar `Evoluções` com ação para nova evolução clínica
 - [ ] Implementar comparação entre evoluções por data
 - [ ] Implementar `Documentos` com templates básicos
 - [ ] Implementar `Linha do Tempo` com inserção manual de procedimento
@@ -105,8 +107,9 @@ Entregável esperado:
 
 1. Navegação e contexto do paciente
 2. Prontuário: busca, resumo e dados
-3. Evoluções
-4. Registros fotográficos
-5. Fotos gerais
-6. Agenda
-7. Documentos, linha do tempo e mapeamento
+3. Consultas
+4. Evoluções
+5. Registros fotográficos
+6. Fotos gerais
+7. Agenda
+8. Documentos, linha do tempo e mapeamento

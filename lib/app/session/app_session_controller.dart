@@ -113,6 +113,7 @@ class AppSessionController extends ChangeNotifier {
   Future<List<PatientContext>> fetchPatients({
     int page = 1,
     int pageSize = 50,
+    String? name,
   }) async {
     final currentSession = _session;
     if (currentSession == null) {
@@ -126,6 +127,7 @@ class AppSessionController extends ChangeNotifier {
       final response = await _openapi.getPatientsApi().listPatientsPatientsGet(
         page: page,
         pageSize: pageSize,
+        name: name,
       );
       final patients = response.data;
       if (patients == null) {
@@ -145,6 +147,121 @@ class AppSessionController extends ChangeNotifier {
       throw _AuthException(
         statusCode == null ? message : 'Erro $statusCode: $message',
       );
+    }
+  }
+
+  Future<PatientContext> createPatient({
+    required String name,
+    DateTime? birthDate,
+    String? gender,
+    String? phone,
+    String? notes,
+  }) async {
+    final currentSession = _session;
+    if (currentSession == null) {
+      throw const _AuthException(
+        'Sessao indisponivel para cadastrar pacientes.',
+      );
+    }
+
+    try {
+      _openapi.setBearerAuth('HTTPBearer', currentSession.accessToken);
+      final request = PatientCreateRequest(
+        (b) => b
+          ..name = name
+          ..birthDate = _dateFromDateTime(birthDate)
+          ..gender = gender
+          ..phone = phone
+          ..notes = notes,
+      );
+
+      final response = await _openapi
+          .getPatientsApi()
+          .createPatientPatientsPost(patientCreateRequest: request);
+      final patient = response.data;
+      if (patient == null) {
+        throw const _AuthException(
+          'A API respondeu sem os dados do paciente cadastrado.',
+        );
+      }
+
+      final context = PatientContext.fromResponse(patient);
+      _selectedPatient = context;
+      await SessionStorage.saveSelectedPatient(context);
+      notifyListeners();
+      return context;
+    } on DioException catch (error) {
+      throw _AuthException(_dioMessage(error, 'Falha ao cadastrar paciente.'));
+    }
+  }
+
+  Future<PatientContext> fetchSelectedPatientDetails() async {
+    final currentSession = _requireAuthenticatedSession();
+    final patientId = _requireSelectedPatientId();
+
+    try {
+      _openapi.setBearerAuth('HTTPBearer', currentSession.accessToken);
+      final response = await _openapi
+          .getPatientsApi()
+          .getPatientPatientsPatientIdGet(patientId: patientId);
+      final patient = response.data;
+      if (patient == null) {
+        throw const _AuthException('A API respondeu sem os dados do paciente.');
+      }
+
+      final context = PatientContext.fromResponse(patient);
+      _selectedPatient = context;
+      await SessionStorage.saveSelectedPatient(context);
+      notifyListeners();
+      return context;
+    } on DioException catch (error) {
+      throw _AuthException(_dioMessage(error, 'Falha ao carregar paciente.'));
+    }
+  }
+
+  Future<PatientContext> updatePatient({
+    required String patientId,
+    required String name,
+    DateTime? birthDate,
+    String? gender,
+    String? phone,
+    String? notes,
+  }) async {
+    final currentSession = _requireAuthenticatedSession();
+
+    try {
+      _openapi.setBearerAuth('HTTPBearer', currentSession.accessToken);
+      final request = PatientUpdateRequest(
+        (b) => b
+          ..name = name
+          ..birthDate = _dateFromDateTime(birthDate)
+          ..gender = gender
+          ..phone = phone
+          ..notes = notes,
+      );
+
+      final response = await _openapi
+          .getPatientsApi()
+          .updatePatientPatientsPatientIdPut(
+            patientId: patientId,
+            patientUpdateRequest: request,
+          );
+      final patient = response.data;
+      if (patient == null) {
+        throw const _AuthException(
+          'A API respondeu sem os dados do paciente atualizado.',
+        );
+      }
+
+      final context = PatientContext.fromResponse(patient);
+      if (_selectedPatient?.id == context.id) {
+        _selectedPatient = context;
+        await SessionStorage.saveSelectedPatient(context);
+        notifyListeners();
+      }
+      return context;
+    } on DioException catch (error) {
+      throw _AuthException(_dioMessage(error, 'Falha ao atualizar paciente.'));
     }
   }
 
@@ -218,6 +335,15 @@ class AppSessionController extends ChangeNotifier {
     _selectedPatient = patient;
     await SessionStorage.saveSelectedPatient(patient);
     notifyListeners();
+  }
+
+  Future<List<PatientContext>> searchPatientsByName(String name) async {
+    final normalized = name.trim();
+    if (normalized.isEmpty) {
+      return const [];
+    }
+
+    return fetchPatients(page: 1, pageSize: 10, name: normalized);
   }
 
   Future<void> clearSelectedPatient() async {
@@ -329,6 +455,10 @@ class AppSessionController extends ChangeNotifier {
       );
     }
     return patient.id;
+  }
+
+  Date? _dateFromDateTime(DateTime? date) {
+    return date == null ? null : Date(date.year, date.month, date.day);
   }
 
   String _dioMessage(DioException error, String fallback) {
