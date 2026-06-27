@@ -5,6 +5,7 @@ import '../app_theme.dart';
 import '../navigation/app_module_config.dart';
 import '../session/app_session_controller.dart';
 import '../session/patient_context.dart';
+import '../../features/prontuario/widgets/patient_quick_actions.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -345,6 +346,7 @@ class _GlobalPatientHeaderState extends State<_GlobalPatientHeader> {
         builder: (context, constraints) {
           final stacked = constraints.maxWidth < 900;
           final patientSection = _SelectedPatientPanel(
+            sessionController: widget.sessionController,
             patient: patient,
             onClear: patient == null ? null : _clearSelectedPatient,
           );
@@ -465,16 +467,22 @@ class _GlobalPatientHeaderState extends State<_GlobalPatientHeader> {
 }
 
 class _SelectedPatientPanel extends StatelessWidget {
-  const _SelectedPatientPanel({required this.patient, required this.onClear});
+  const _SelectedPatientPanel({
+    required this.sessionController,
+    required this.patient,
+    required this.onClear,
+  });
 
+  final AppSessionController sessionController;
   final PatientContext? patient;
   final VoidCallback? onClear;
 
   @override
   Widget build(BuildContext context) {
+    final age = patient?.ageOn(DateTime.now());
     final subtitle = [
-      patient?.phone,
-      patient?.gender,
+      if (age != null) '$age anos',
+      patient?.abbreviatedGender,
     ].whereType<String>().where((value) => value.isNotEmpty).join(' • ');
 
     return Column(
@@ -513,6 +521,15 @@ class _SelectedPatientPanel extends StatelessWidget {
         if (subtitle.isNotEmpty) ...[
           const SizedBox(height: 4),
           Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+        ],
+        if (patient != null) ...[
+          const SizedBox(height: 12),
+          PatientQuickActionsRow(
+            sessionController: sessionController,
+            patient: patient!,
+            compact: true,
+            iconOnly: true,
+          ),
         ],
       ],
     );

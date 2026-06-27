@@ -1,0 +1,325 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:prontuario_ui/app/session/app_session_controller.dart';
+import 'package:prontuario_ui/app/session/patient_context.dart';
+import 'package:prontuario_ui/features/agenda/controllers/agenda_api.dart';
+import 'package:prontuario_ui/features/agenda/controllers/agenda_controller.dart';
+import 'package:prontuario_ui/features/agenda/models/agenda_calendar.dart';
+import 'package:prontuario_ui/features/agenda/models/agenda_consultation.dart';
+
+void main() {
+  late _FakeSessionController sessionController;
+  late _FakeAgendaApi api;
+  late AgendaController controller;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({
+      'session.access_token': 'token',
+      'session.token_type': 'bearer',
+      'session.expires_in': 3600,
+      'session.email': 'doctor@example.com',
+      'session.doctor_id': 'doctor-1',
+    });
+    sessionController = _FakeSessionController();
+    await sessionController.restoreSession();
+    api = _FakeAgendaApi();
+    controller = AgendaController(
+      sessionController: sessionController,
+      api: api,
+      initialDate: DateTime(2026, 6, 24),
+      initialViewportWidth: 980,
+    );
+  });
+
+  tearDown(() {
+    controller.dispose();
+    sessionController.dispose();
+  });
+
+  test('loads agenda by interval and refreshes when density changes', () async {
+    api.listResult = <AgendaConsultation>[
+      _consultation(
+        id: 'a-1',
+        startAt: DateTime(2026, 6, 24, 9),
+        endAt: DateTime(2026, 6, 24, 9, 30),
+      ),
+    ];
+
+    await controller.initialize();
+
+    expect(controller.items, hasLength(1));
+    expect(api.requests.single.$1, DateTime(2026, 6, 24));
+    expect(api.requests.single.$2, DateTime(2026, 6, 29));
+
+    await controller.updateDensity(AgendaDensity.detalhada);
+
+    expect(controller.interval.dayCount, lessThan(5));
+    expect(api.requests.last.$1, DateTime(2026, 6, 24));
+    expect(
+      api.requests.last.$2,
+      controller.interval.anchorDate.add(
+        Duration(days: controller.interval.dayCount),
+      ),
+    );
+  });
+
+  test(
+    'preserves anchor date and selected consultation when density changes',
+    () async {
+      api.listResult = <AgendaConsultation>[
+        _consultation(
+          id: 'a-1',
+          startAt: DateTime(2026, 6, 24, 9),
+          endAt: DateTime(2026, 6, 24, 9, 30),
+        ),
+      ];
+
+      await controller.initialize();
+      controller.selectConsultation(controller.items.single);
+
+      final anchorDate = controller.interval.anchorDate;
+      await controller.updateDensity(AgendaDensity.compacta);
+
+      expect(controller.interval.anchorDate, anchorDate);
+      expect(controller.activeConsultation?.id, 'a-1');
+    },
+  );
+
+  test('previous and next use visible window from current density', () async {
+    await controller.initialize();
+    await controller.updateDensity(AgendaDensity.detalhada);
+
+    final visibleDayCount = controller.interval.dayCount;
+    final start = controller.interval.anchorDate;
+
+    await controller.nextInterval();
+    expect(
+      controller.interval.anchorDate,
+      start.add(Duration(days: visibleDayCount)),
+    );
+
+    await controller.previousInterval();
+    expect(controller.interval.anchorDate, start);
+  });
+
+  test('navigates by visible months when monthly view is active', () async {
+    await controller.initialize();
+    await controller.updateDensity(AgendaDensity.meses);
+
+    final visibleMonthCount = controller.interval.monthCount;
+    final start = controller.interval.anchorDate;
+
+    await controller.nextInterval();
+    expect(
+      controller.interval.anchorDate,
+      DateTime(start.year, start.month + visibleMonthCount),
+    );
+
+    await controller.previousInterval();
+    expect(controller.interval.anchorDate, start);
+  });
+
+  test('requires patient before submitting a new appointment', () async {
+    controller.startCreate(startAt: DateTime(2026, 6, 24, 10));
+
+    expect(await controller.submit(), isFalse);
+    expect(controller.submitError, 'Selecione um paciente para agendar.');
+  });
+
+  test('creates appointment and preserves draft after 422 failures', () async {
+    controller.startCreate(startAt: DateTime(2026, 6, 24, 10));
+    controller.selectFormPatient(
+      const PatientContext(id: 'patient-1', name: 'Maria'),
+    );
+    controller.updateNotes('Levar exames');
+    controller.updateChiefComplaint('Retorno');
+    controller.updateConduct('Nova conduta');
+
+    api.createError = DioException(
+      requestOptions: RequestOptions(path: '/patients/patient-1/consultations'),
+      response: Response<dynamic>(
+        requestOptions: RequestOptions(
+          path: '/patients/patient-1/consultations',
+        ),
+        statusCode: 422,
+        data: <String, dynamic>{'detail': 'validation'},
+      ),
+    );
+
+    expect(await controller.submit(), isFalse);
+    expect(
+      controller.submitError,
+      'Nao foi possivel salvar. Revise os dados informados.',
+    );
+    expect(controller.notes, 'Levar exames');
+    expect(controller.chiefComplaint, 'Retorno');
+    expect(controller.conduct, 'Nova conduta');
+
+    api.createError = null;
+    api.createdConsultation = _consultation(
+      id: 'created',
+      patientName: 'Maria',
+      startAt: DateTime(2026, 6, 24, 10),
+      endAt: DateTime(2026, 6, 24, 10, 30),
+      notes: 'Levar exames',
+      complaint: 'Retorno',
+      conduct: 'Nova conduta',
+    );
+
+    expect(await controller.submit(), isTrue);
+    expect(controller.activeConsultation?.id, 'created');
+    expect(api.lastCreatePayload?.patientId, 'patient-1');
+    expect(
+      api.lastCreatePayload?.toJson()['scheduled_start_at'],
+      DateTime(2026, 6, 24, 10).toUtc().toIso8601String(),
+    );
+    expect(api.lastCreatePayload?.toJson()['notes'], 'Levar exames');
+  });
+
+  test(
+    'updates active consultation status and opens patient context',
+    () async {
+      api.listResult = <AgendaConsultation>[
+        _consultation(
+          id: 'a-1',
+          patientId: 'patient-9',
+          patientName: 'Paula',
+          startAt: DateTime(2026, 6, 24, 11),
+          endAt: DateTime(2026, 6, 24, 11, 30),
+        ),
+      ];
+      api.updatedConsultation = _consultation(
+        id: 'a-1',
+        patientId: 'patient-9',
+        patientName: 'Paula',
+        startAt: DateTime(2026, 6, 24, 11),
+        endAt: DateTime(2026, 6, 24, 11, 30),
+        status: AgendaConsultationStatus.cancelled,
+      );
+
+      await controller.initialize();
+      controller.selectConsultation(controller.items.single);
+      await controller.markCancelled();
+      await controller.openPatientConsultation();
+
+      expect(
+        controller.activeConsultation?.status,
+        AgendaConsultationStatus.cancelled,
+      );
+      expect(sessionController.selectedPatient?.id, 'patient-9');
+      expect(sessionController.selectedPatient?.name, 'Paula');
+    },
+  );
+}
+
+class _FakeSessionController extends AppSessionController {
+  @override
+  Future<List<PatientContext>> searchPatientsByName(String name) async {
+    return const <PatientContext>[
+      PatientContext(id: 'patient-1', name: 'Maria'),
+      PatientContext(id: 'patient-9', name: 'Paula'),
+    ];
+  }
+
+  @override
+  Future<PatientContext> fetchPatientById(String patientId) async {
+    return switch (patientId) {
+      'patient-9' => const PatientContext(id: 'patient-9', name: 'Paula'),
+      _ => const PatientContext(id: 'patient-1', name: 'Maria'),
+    };
+  }
+}
+
+class _FakeAgendaApi implements AgendaApi {
+  List<AgendaConsultation> listResult = const <AgendaConsultation>[];
+  List<(DateTime, DateTime, String?)> requests =
+      <(DateTime, DateTime, String?)>[];
+  AgendaConsultation? createdConsultation;
+  AgendaConsultation? updatedConsultation;
+  AgendaConsultationUpsert? lastCreatePayload;
+  AgendaConsultationUpsert? lastUpdatePayload;
+  DioException? createError;
+  DioException? updateError;
+
+  @override
+  Future<AgendaConsultation> createConsultation({
+    required String patientId,
+    required AgendaConsultationUpsert payload,
+  }) async {
+    lastCreatePayload = payload;
+    if (createError != null) {
+      throw createError!;
+    }
+    return createdConsultation ??
+        _consultation(
+          id: 'created',
+          patientId: patientId,
+          startAt: payload.scheduledStartAt,
+          endAt: payload.scheduledEndAt,
+          status: payload.status,
+          complaint: payload.chiefComplaint ?? '',
+          conduct: payload.conduct ?? '',
+        );
+  }
+
+  @override
+  Future<List<AgendaConsultation>> listConsultations({
+    required DateTime startAt,
+    required DateTime endAt,
+    String? status,
+  }) async {
+    requests.add((startAt, endAt, status));
+    return listResult;
+  }
+
+  @override
+  Future<AgendaConsultation> updateConsultation({
+    required String consultationId,
+    required AgendaConsultationUpsert payload,
+  }) async {
+    lastUpdatePayload = payload;
+    if (updateError != null) {
+      throw updateError!;
+    }
+    return updatedConsultation ??
+        _consultation(
+          id: consultationId,
+          patientId: payload.patientId,
+          startAt: payload.scheduledStartAt,
+          endAt: payload.scheduledEndAt,
+          status: payload.status,
+          complaint: payload.chiefComplaint ?? '',
+          conduct: payload.conduct ?? '',
+        );
+  }
+}
+
+AgendaConsultation _consultation({
+  required String id,
+  String patientId = 'patient-1',
+  String patientName = 'Maria',
+  required DateTime startAt,
+  required DateTime endAt,
+  AgendaConsultationStatus status = AgendaConsultationStatus.scheduled,
+  String? notes,
+  String complaint = 'Consulta',
+  String conduct = 'Conduta',
+}) {
+  return AgendaConsultation(
+    id: id,
+    doctorId: 'doctor-1',
+    patientId: patientId,
+    patientName: patientName,
+    consultationDate: startAt,
+    scheduledStartAt: startAt,
+    scheduledEndAt: endAt,
+    status: status,
+    notes: notes,
+    chiefComplaint: complaint,
+    physicalExam: 'Exame',
+    conduct: conduct,
+    createdAt: startAt,
+  );
+}

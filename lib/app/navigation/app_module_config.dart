@@ -70,9 +70,9 @@ const appModules = <AppModuleDefinition>[
             'Visão inicial do paciente com os principais atalhos e eventos recentes.',
         panelTitle: 'Blocos prioritários desta seção',
         panelItems: [
-          'Últimas evoluções e registros clínicos',
-          'Atalhos para fotos, documentos e linha do tempo',
-          'Sinais rápidos do paciente e status do atendimento',
+          'Diagnóstico e conduta da última consulta',
+          'Observações livres e memória contextual do paciente',
+          'Atalhos para antecedentes, medicação, documentos e linha do tempo',
         ],
         insightTitle: 'Objetivo desta tela',
         insightBody:
@@ -101,33 +101,33 @@ const appModules = <AppModuleDefinition>[
         pathSegment: 'consultas',
         title: 'Consultas',
         description:
-            'Atendimentos médicos registrados separadamente das evoluções clínicas.',
+            'Atendimentos médicos registrados como entidade central do prontuário.',
         panelTitle: 'Estrutura prevista',
         panelItems: [
           'Lista de consultas por data',
-          'Abertura de detalhes e condutas',
-          'Relação opcional com evoluções vinculadas',
+          'Diagnóstico, exame físico e conduta',
+          'Criação em branco ou copiando a consulta anterior',
         ],
         insightTitle: 'Separação de domínio',
         insightBody:
-            'Consulta e evolução clínica precisam coexistir sem compartilhar a mesma fonte de dados.',
+            'Consulta concentra o registro clínico principal desta fase do produto.',
       ),
       AppSectionDefinition(
-        id: 'evolucoes',
-        label: 'Evoluções',
-        pathSegment: 'evolucoes',
-        title: 'Evoluções',
+        id: 'exames',
+        label: 'Exames',
+        pathSegment: 'exames',
+        title: 'Exames',
         description:
-            'Registro longitudinal das consultas, anotações clínicas e comparações por data.',
+            'Solicitações e resultados de exames vinculados ao paciente.',
         panelTitle: 'Estrutura prevista',
         panelItems: [
-          'Linha de registros por data',
-          'Abertura rápida de nova evolução',
-          'Comparação visual entre atendimentos anteriores',
+          'Lista de exames do paciente',
+          'Cadastro, edição e exclusão',
+          'Status clínico e vínculo opcional com consulta',
         ],
         insightTitle: 'Leitura principal',
         insightBody:
-            'O foco aqui é histórico clínico contínuo, com leitura rápida da progressão do caso.',
+            'A seção organiza o acompanhamento de exames sem depender da antiga tela de evoluções.',
       ),
       AppSectionDefinition(
         id: 'documentos',

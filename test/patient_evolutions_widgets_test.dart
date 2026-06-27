@@ -171,10 +171,49 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Últimas evoluções'), findsOneWidget);
+    expect(find.text('Resumo clínico'), findsOneWidget);
     expect(find.text('Últimas consultas'), findsOneWidget);
-    expect(find.text('Contato telefônico'), findsOneWidget);
+    expect(find.text('Conduta da última consulta'), findsOneWidget);
     expect(find.text('Consulta dermatológica'), findsOneWidget);
+  });
+
+  testWidgets('summary uses the latest consultation date for diagnosis', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrap(
+        PatientSummarySection(
+          patient: const PatientContext(id: 'patient-1', name: 'Maria'),
+          evolutions: const <ClinicalEvolution>[],
+          consultations: <ConsultationResponse>[
+            ConsultationResponse(
+              (b) => b
+                ..id = 'c-older-created-later'
+                ..doctorId = 'doctor-1'
+                ..patientId = 'patient-1'
+                ..consultationDate = DateTime(2026, 6, 1).toDate()
+                ..diagnosis = 'Diagnóstico antigo'
+                ..createdAt = DateTime(2026, 6, 10),
+            ),
+            ConsultationResponse(
+              (b) => b
+                ..id = 'c-latest-by-date'
+                ..doctorId = 'doctor-1'
+                ..patientId = 'patient-1'
+                ..consultationDate = DateTime(2026, 6, 5).toDate()
+                ..diagnosis = 'Diagnóstico mais recente'
+                ..createdAt = DateTime(2026, 6, 5),
+            ),
+          ],
+          images: const <ImageResponse>[],
+          lesions: const <LesionResponse>[],
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Diagnóstico mais recente'), findsOneWidget);
+    expect(find.text('Diagnóstico antigo'), findsNothing);
   });
 }
 

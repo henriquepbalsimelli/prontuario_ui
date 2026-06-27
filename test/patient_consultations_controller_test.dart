@@ -84,24 +84,33 @@ void main() {
 
     controller.startCreate();
     controller.updateConsultationDate(DateTime(2026, 6, 5));
+    controller.updateNotes('  Observacao da consulta  ');
     controller.updateChiefComplaint('  Dor  ');
     controller.updatePhysicalExam('  Exame  ');
     controller.updateConduct('  Conduta  ');
-    api.createdConsultation = _consultation(id: 'c-new', complaint: 'Dor');
+    api.createdConsultation = _consultation(
+      id: 'c-new',
+      notes: 'Observacao da consulta',
+      complaint: 'Dor',
+    );
 
     expect(await controller.submit(), isTrue);
+    expect(api.lastCreatePayload?.notes, 'Observacao da consulta');
     expect(api.lastCreatePayload?.chiefComplaint, 'Dor');
     expect(controller.activeConsultation?.id, 'c-new');
 
     controller.startEdit();
+    controller.updateNotes('  Observacao ajustada  ');
     controller.updateConduct('  Conduta ajustada  ');
     api.updatedConsultation = _consultation(
       id: 'c-new',
+      notes: 'Observacao ajustada',
       complaint: 'Dor',
       conduct: 'Conduta ajustada',
     );
 
     expect(await controller.submit(), isTrue);
+    expect(api.lastUpdatePayload?.notes, 'Observacao ajustada');
     expect(api.lastUpdatePayload?.conduct, 'Conduta ajustada');
   });
 
@@ -114,13 +123,18 @@ void main() {
     api.createError = DioException(
       requestOptions: RequestOptions(path: '/patients/patient-1/consultations'),
       response: Response<dynamic>(
-        requestOptions: RequestOptions(path: '/patients/patient-1/consultations'),
+        requestOptions: RequestOptions(
+          path: '/patients/patient-1/consultations',
+        ),
         statusCode: 422,
         data: <String, dynamic>{'detail': 'validation'},
       ),
     );
     expect(await controller.submit(), isFalse);
-    expect(controller.submitError, 'Não foi possível salvar. Revise os dados informados.');
+    expect(
+      controller.submitError,
+      'Não foi possível salvar. Revise os dados informados.',
+    );
     expect(controller.chiefComplaint, 'rascunho');
 
     api.createError = DioException(
@@ -147,28 +161,34 @@ void main() {
     expect(controller.chiefComplaint, isEmpty);
   });
 
-  test('handles 404 by removing inaccessible consultation and reloading list', () async {
-    api.listPages[1] = <ConsultationResponse>[
-      _consultation(id: 'c-1'),
-      _consultation(id: 'c-2'),
-    ];
-    api.detailById['c-1'] = _consultation(id: 'c-1');
-    api.errorsByDetailId['c-2'] = DioException(
-      requestOptions: RequestOptions(path: '/consultations/c-2'),
-      response: Response<dynamic>(
+  test(
+    'handles 404 by removing inaccessible consultation and reloading list',
+    () async {
+      api.listPages[1] = <ConsultationResponse>[
+        _consultation(id: 'c-1'),
+        _consultation(id: 'c-2'),
+      ];
+      api.detailById['c-1'] = _consultation(id: 'c-1');
+      api.errorsByDetailId['c-2'] = DioException(
         requestOptions: RequestOptions(path: '/consultations/c-2'),
-        statusCode: 404,
-      ),
-    );
+        response: Response<dynamic>(
+          requestOptions: RequestOptions(path: '/consultations/c-2'),
+          statusCode: 404,
+        ),
+      );
 
-    await controller.initializeForPatient('patient-1');
-    controller.toggleComparison('c-2');
-    await controller.selectConsultation('c-2');
+      await controller.initializeForPatient('patient-1');
+      controller.toggleComparison('c-2');
+      await controller.selectConsultation('c-2');
 
-    expect(controller.items.map((item) => item.id), isNot(contains('c-2')));
-    expect(controller.comparisonItems.map((item) => item.id), isNot(contains('c-2')));
-    expect(controller.detailError, contains('não foi encontrada'));
-  });
+      expect(controller.items.map((item) => item.id), isNot(contains('c-2')));
+      expect(
+        controller.comparisonItems.map((item) => item.id),
+        isNot(contains('c-2')),
+      );
+      expect(controller.detailError, contains('não foi encontrada'));
+    },
+  );
 
   test('adds and removes consultation from comparison', () async {
     api.listPages[1] = <ConsultationResponse>[
@@ -202,35 +222,78 @@ void main() {
     controller.toggleComparison('c-3');
     controller.toggleComparison('c-4');
 
-    expect(controller.comparisonItems.map((item) => item.id), <String>['c-1', 'c-2', 'c-3']);
-    expect(controller.feedbackMessage, 'Você pode comparar no máximo 3 consultas.');
+    expect(controller.comparisonItems.map((item) => item.id), <String>[
+      'c-1',
+      'c-2',
+      'c-3',
+    ]);
+    expect(
+      controller.feedbackMessage,
+      'Você pode comparar no máximo 3 consultas.',
+    );
   });
 
-  test('keeps comparison card updated after editing compared consultation', () async {
-    api.listPages[1] = <ConsultationResponse>[_consultation(id: 'c-1', conduct: 'Conduta inicial')];
-    api.detailById['c-1'] = _consultation(id: 'c-1', conduct: 'Conduta inicial');
+  test(
+    'keeps comparison card updated after editing compared consultation',
+    () async {
+      api.listPages[1] = <ConsultationResponse>[
+        _consultation(id: 'c-1', conduct: 'Conduta inicial'),
+      ];
+      api.detailById['c-1'] = _consultation(
+        id: 'c-1',
+        conduct: 'Conduta inicial',
+      );
 
-    await controller.initializeForPatient('patient-1');
-    controller.toggleComparison('c-1');
-    controller.startEdit();
-    controller.updateConduct('Conduta ajustada');
-    api.updatedConsultation = _consultation(id: 'c-1', conduct: 'Conduta ajustada');
+      await controller.initializeForPatient('patient-1');
+      controller.toggleComparison('c-1');
+      controller.startEdit();
+      controller.updateConduct('Conduta ajustada');
+      api.updatedConsultation = _consultation(
+        id: 'c-1',
+        conduct: 'Conduta ajustada',
+      );
 
-    await controller.submit();
+      await controller.submit();
 
-    expect(controller.comparisonItems.single.conduct, 'Conduta ajustada');
-  });
+      expect(controller.comparisonItems.single.conduct, 'Conduta ajustada');
+    },
+  );
+
+  test(
+    'copy latest opens copied consultation in editing mode and highlights it',
+    () async {
+      api.listPages[1] = <ConsultationResponse>[_consultation(id: 'c-1')];
+      api.detailById['c-1'] = _consultation(id: 'c-1');
+      api.copiedConsultation = _consultation(
+        id: 'c-copy',
+        complaint: 'Copiada',
+        conduct: 'Plano copiado',
+      );
+
+      await controller.initializeForPatient('patient-1');
+
+      expect(await controller.copyLatest(), isTrue);
+      expect(controller.activeConsultation?.id, 'c-copy');
+      expect(controller.mode, PatientConsultationViewMode.editing);
+      expect(controller.highlightedConsultationId, 'c-copy');
+      expect(controller.items.first.id, 'c-copy');
+    },
+  );
 }
 
 class _FakePatientConsultationsApi implements PatientConsultationsApi {
-  final Map<int, List<ConsultationResponse>> listPages = <int, List<ConsultationResponse>>{};
-  final Map<String, ConsultationResponse> detailById = <String, ConsultationResponse>{};
-  final Map<String, List<ClinicalEvolution>> linkedById = <String, List<ClinicalEvolution>>{};
+  final Map<int, List<ConsultationResponse>> listPages =
+      <int, List<ConsultationResponse>>{};
+  final Map<String, ConsultationResponse> detailById =
+      <String, ConsultationResponse>{};
+  final Map<String, List<ClinicalEvolution>> linkedById =
+      <String, List<ClinicalEvolution>>{};
   final Map<String, DioException> errorsByDetailId = <String, DioException>{};
   ConsultationCreateRequest? lastCreatePayload;
   ConsultationCreateRequest? lastUpdatePayload;
   ConsultationResponse? createdConsultation;
   ConsultationResponse? updatedConsultation;
+  ConsultationResponse? copiedConsultation;
   DioException? createError;
 
   @override
@@ -252,6 +315,13 @@ class _FakePatientConsultationsApi implements PatientConsultationsApi {
       throw error;
     }
     return detailById[consultationId] ?? _consultation(id: consultationId);
+  }
+
+  @override
+  Future<ConsultationResponse> copyLatestConsultation({
+    required String patientId,
+  }) async {
+    return copiedConsultation ?? _consultation(id: 'copied');
   }
 
   @override
@@ -279,6 +349,7 @@ class _FakePatientConsultationsApi implements PatientConsultationsApi {
 ConsultationResponse _consultation({
   required String id,
   DateTime? date,
+  String? notes,
   String complaint = 'Consulta',
   String conduct = 'Conduta',
 }) {
@@ -288,6 +359,7 @@ ConsultationResponse _consultation({
       ..doctorId = 'doctor-1'
       ..patientId = 'patient-1'
       ..consultationDate = date?.toDate()
+      ..notes = notes
       ..chiefComplaint = complaint
       ..physicalExam = 'Exame'
       ..conduct = conduct

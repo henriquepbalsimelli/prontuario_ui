@@ -16,6 +16,10 @@ class _$ConsultationResponse extends ConsultationResponse {
   @override
   final Date? consultationDate;
   @override
+  final String? diagnosis;
+  @override
+  final String? notes;
+  @override
   final String? chiefComplaint;
   @override
   final String? physicalExam;
@@ -33,6 +37,8 @@ class _$ConsultationResponse extends ConsultationResponse {
       required this.doctorId,
       required this.patientId,
       this.consultationDate,
+      this.diagnosis,
+      this.notes,
       this.chiefComplaint,
       this.physicalExam,
       this.conduct,
@@ -55,6 +61,8 @@ class _$ConsultationResponse extends ConsultationResponse {
         doctorId == other.doctorId &&
         patientId == other.patientId &&
         consultationDate == other.consultationDate &&
+        diagnosis == other.diagnosis &&
+        notes == other.notes &&
         chiefComplaint == other.chiefComplaint &&
         physicalExam == other.physicalExam &&
         conduct == other.conduct &&
@@ -68,6 +76,8 @@ class _$ConsultationResponse extends ConsultationResponse {
     _$hash = $jc(_$hash, doctorId.hashCode);
     _$hash = $jc(_$hash, patientId.hashCode);
     _$hash = $jc(_$hash, consultationDate.hashCode);
+    _$hash = $jc(_$hash, diagnosis.hashCode);
+    _$hash = $jc(_$hash, notes.hashCode);
     _$hash = $jc(_$hash, chiefComplaint.hashCode);
     _$hash = $jc(_$hash, physicalExam.hashCode);
     _$hash = $jc(_$hash, conduct.hashCode);
@@ -83,6 +93,8 @@ class _$ConsultationResponse extends ConsultationResponse {
           ..add('doctorId', doctorId)
           ..add('patientId', patientId)
           ..add('consultationDate', consultationDate)
+          ..add('diagnosis', diagnosis)
+          ..add('notes', notes)
           ..add('chiefComplaint', chiefComplaint)
           ..add('physicalExam', physicalExam)
           ..add('conduct', conduct)
@@ -112,6 +124,14 @@ class ConsultationResponseBuilder
   set consultationDate(Date? consultationDate) =>
       _$this._consultationDate = consultationDate;
 
+  String? _diagnosis;
+  String? get diagnosis => _$this._diagnosis;
+  set diagnosis(String? diagnosis) => _$this._diagnosis = diagnosis;
+
+  String? _notes;
+  String? get notes => _$this._notes;
+  set notes(String? notes) => _$this._notes = notes;
+
   String? _chiefComplaint;
   String? get chiefComplaint => _$this._chiefComplaint;
   set chiefComplaint(String? chiefComplaint) =>
@@ -140,6 +160,8 @@ class ConsultationResponseBuilder
       _doctorId = $v.doctorId;
       _patientId = $v.patientId;
       _consultationDate = $v.consultationDate;
+      _diagnosis = $v.diagnosis;
+      _notes = $v.notes;
       _chiefComplaint = $v.chiefComplaint;
       _physicalExam = $v.physicalExam;
       _conduct = $v.conduct;
@@ -172,6 +194,8 @@ class ConsultationResponseBuilder
           patientId: BuiltValueNullFieldError.checkNotNull(
               patientId, r'ConsultationResponse', 'patientId'),
           consultationDate: consultationDate,
+          diagnosis: diagnosis,
+          notes: notes,
           chiefComplaint: chiefComplaint,
           physicalExam: physicalExam,
           conduct: conduct,

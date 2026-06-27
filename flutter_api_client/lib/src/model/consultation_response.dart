@@ -12,16 +12,19 @@ part 'consultation_response.g.dart';
 /// ConsultationResponse
 ///
 /// Properties:
-/// * [id] 
-/// * [doctorId] 
-/// * [patientId] 
-/// * [consultationDate] 
-/// * [chiefComplaint] 
-/// * [physicalExam] 
-/// * [conduct] 
-/// * [createdAt] 
+/// * [id]
+/// * [doctorId]
+/// * [patientId]
+/// * [consultationDate]
+/// * [diagnosis]
+/// * [notes]
+/// * [chiefComplaint]
+/// * [physicalExam]
+/// * [conduct]
+/// * [createdAt]
 @BuiltValue()
-abstract class ConsultationResponse implements Built<ConsultationResponse, ConsultationResponseBuilder> {
+abstract class ConsultationResponse
+    implements Built<ConsultationResponse, ConsultationResponseBuilder> {
   @BuiltValueField(wireName: r'id')
   String get id;
 
@@ -33,6 +36,12 @@ abstract class ConsultationResponse implements Built<ConsultationResponse, Consu
 
   @BuiltValueField(wireName: r'consultation_date')
   Date? get consultationDate;
+
+  @BuiltValueField(wireName: r'diagnosis')
+  String? get diagnosis;
+
+  @BuiltValueField(wireName: r'notes')
+  String? get notes;
 
   @BuiltValueField(wireName: r'chief_complaint')
   String? get chiefComplaint;
@@ -48,18 +57,24 @@ abstract class ConsultationResponse implements Built<ConsultationResponse, Consu
 
   ConsultationResponse._();
 
-  factory ConsultationResponse([void updates(ConsultationResponseBuilder b)]) = _$ConsultationResponse;
+  factory ConsultationResponse([void updates(ConsultationResponseBuilder b)]) =
+      _$ConsultationResponse;
 
   @BuiltValueHook(initializeBuilder: true)
   static void _defaults(ConsultationResponseBuilder b) => b;
 
   @BuiltValueSerializer(custom: true)
-  static Serializer<ConsultationResponse> get serializer => _$ConsultationResponseSerializer();
+  static Serializer<ConsultationResponse> get serializer =>
+      _$ConsultationResponseSerializer();
 }
 
-class _$ConsultationResponseSerializer implements PrimitiveSerializer<ConsultationResponse> {
+class _$ConsultationResponseSerializer
+    implements PrimitiveSerializer<ConsultationResponse> {
   @override
-  final Iterable<Type> types = const [ConsultationResponse, _$ConsultationResponse];
+  final Iterable<Type> types = const [
+    ConsultationResponse,
+    _$ConsultationResponse
+  ];
 
   @override
   final String wireName = r'ConsultationResponse';
@@ -85,30 +100,54 @@ class _$ConsultationResponseSerializer implements PrimitiveSerializer<Consultati
       specifiedType: const FullType(String),
     );
     yield r'consultation_date';
-    yield object.consultationDate == null ? null : serializers.serialize(
-      object.consultationDate,
-      specifiedType: const FullType.nullable(Date),
-    );
+    yield object.consultationDate == null
+        ? null
+        : serializers.serialize(
+            object.consultationDate,
+            specifiedType: const FullType.nullable(Date),
+          );
+    yield r'diagnosis';
+    yield object.diagnosis == null
+        ? null
+        : serializers.serialize(
+            object.diagnosis,
+            specifiedType: const FullType.nullable(String),
+          );
+    yield r'notes';
+    yield object.notes == null
+        ? null
+        : serializers.serialize(
+            object.notes,
+            specifiedType: const FullType.nullable(String),
+          );
     yield r'chief_complaint';
-    yield object.chiefComplaint == null ? null : serializers.serialize(
-      object.chiefComplaint,
-      specifiedType: const FullType.nullable(String),
-    );
+    yield object.chiefComplaint == null
+        ? null
+        : serializers.serialize(
+            object.chiefComplaint,
+            specifiedType: const FullType.nullable(String),
+          );
     yield r'physical_exam';
-    yield object.physicalExam == null ? null : serializers.serialize(
-      object.physicalExam,
-      specifiedType: const FullType.nullable(String),
-    );
+    yield object.physicalExam == null
+        ? null
+        : serializers.serialize(
+            object.physicalExam,
+            specifiedType: const FullType.nullable(String),
+          );
     yield r'conduct';
-    yield object.conduct == null ? null : serializers.serialize(
-      object.conduct,
-      specifiedType: const FullType.nullable(String),
-    );
+    yield object.conduct == null
+        ? null
+        : serializers.serialize(
+            object.conduct,
+            specifiedType: const FullType.nullable(String),
+          );
     yield r'created_at';
-    yield object.createdAt == null ? null : serializers.serialize(
-      object.createdAt,
-      specifiedType: const FullType.nullable(DateTime),
-    );
+    yield object.createdAt == null
+        ? null
+        : serializers.serialize(
+            object.createdAt,
+            specifiedType: const FullType.nullable(DateTime),
+          );
   }
 
   @override
@@ -117,7 +156,9 @@ class _$ConsultationResponseSerializer implements PrimitiveSerializer<Consultati
     ConsultationResponse object, {
     FullType specifiedType = FullType.unspecified,
   }) {
-    return _serializeProperties(serializers, object, specifiedType: specifiedType).toList();
+    return _serializeProperties(serializers, object,
+            specifiedType: specifiedType)
+        .toList();
   }
 
   void _deserializeProperties(
@@ -160,6 +201,22 @@ class _$ConsultationResponseSerializer implements PrimitiveSerializer<Consultati
           ) as Date?;
           if (valueDes == null) continue;
           result.consultationDate = valueDes;
+          break;
+        case r'diagnosis':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
+          result.diagnosis = valueDes;
+          break;
+        case r'notes':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
+          result.notes = valueDes;
           break;
         case r'chief_complaint':
           final valueDes = serializers.deserialize(
@@ -221,4 +278,3 @@ class _$ConsultationResponseSerializer implements PrimitiveSerializer<Consultati
     return result.build();
   }
 }
-

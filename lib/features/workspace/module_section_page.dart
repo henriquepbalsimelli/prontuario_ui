@@ -5,11 +5,14 @@ import '../../app/app_theme.dart';
 import '../../app/navigation/app_module_config.dart';
 import '../../app/session/app_session_controller.dart';
 import '../../app/session/patient_context.dart';
+import '../agenda/sections/agenda_section.dart';
 import '../prontuario/controllers/patient_evolutions_api.dart';
 import '../prontuario/models/clinical_evolution.dart';
 import '../prontuario/sections/patient_consultations_section.dart';
-import '../prontuario/sections/patient_evolutions_section.dart';
+import '../prontuario/sections/patient_documents_section.dart';
+import '../prontuario/sections/patient_exams_section.dart';
 import '../prontuario/sections/patient_summary_section.dart';
+import '../prontuario/sections/patient_timeline_section.dart';
 
 class ModuleSectionPage extends StatefulWidget {
   const ModuleSectionPage({
@@ -55,22 +58,28 @@ class _ModuleSectionPageState extends State<ModuleSectionPage> {
     final hideSectionChrome = widget.section.id == 'evolucoes';
     final isAgendaModule = widget.module.id == 'agenda';
     final isGeneralPhotosModule = widget.module.id == 'fotos-gerais';
-    final hidePatientBanner = const {
-      'resumo',
-      'dados',
-      'consultas',
-      'documentos',
-      'linha-do-tempo',
-      'registros-fotograficos',
-    }.contains(widget.section.id) || isAgendaModule || isGeneralPhotosModule;
-    final hideMetricsRow = const {
-      'resumo',
-      'dados',
-      'consultas',
-      'documentos',
-      'linha-do-tempo',
-      'registros-fotograficos',
-    }.contains(widget.section.id) || isAgendaModule || isGeneralPhotosModule;
+    final hidePatientBanner =
+        const {
+          'resumo',
+          'dados',
+          'consultas',
+          'documentos',
+          'linha-do-tempo',
+          'registros-fotograficos',
+        }.contains(widget.section.id) ||
+        isAgendaModule ||
+        isGeneralPhotosModule;
+    final hideMetricsRow =
+        const {
+          'resumo',
+          'dados',
+          'consultas',
+          'documentos',
+          'linha-do-tempo',
+          'registros-fotograficos',
+        }.contains(widget.section.id) ||
+        isAgendaModule ||
+        isGeneralPhotosModule;
 
     return FutureBuilder<_SectionRealtimeData>(
       future: _dataFuture,
@@ -80,7 +89,9 @@ class _ModuleSectionPageState extends State<ModuleSectionPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (!hideSectionChrome && !hidePatientBanner && patient != null) ...[
+              if (!hideSectionChrome &&
+                  !hidePatientBanner &&
+                  patient != null) ...[
                 _PatientBanner(patient: patient),
                 const SizedBox(height: 20),
               ],
@@ -124,10 +135,12 @@ class _ModuleSectionPageState extends State<ModuleSectionPage> {
     final needImages = _needsImages();
     final needLesions = _needsLesions();
 
-    final consultationsFuture = needConsultations
+    final consultationsFuture =
+        needConsultations && widget.sessionController.selectedPatient != null
         ? widget.sessionController.fetchConsultationsForSelectedPatient()
         : Future.value(const <ConsultationResponse>[]);
-    final evolutionsFuture = needEvolutions && widget.sessionController.selectedPatient != null
+    final evolutionsFuture =
+        needEvolutions && widget.sessionController.selectedPatient != null
         ? DioPatientEvolutionsApi(
             sessionController: widget.sessionController,
           ).listEvolutions(
@@ -168,15 +181,14 @@ class _ModuleSectionPageState extends State<ModuleSectionPage> {
   }
 
   bool _needsConsultations() {
-    return widget.module.id == 'agenda' ||
-        const {
-          'resumo',
-          'dados',
-          'consultas',
-          'evolucoes',
-          'documentos',
-          'linha-do-tempo',
-        }.contains(widget.section.id);
+    return const {
+      'resumo',
+      'dados',
+      'consultas',
+      'evolucoes',
+      'documentos',
+      'linha-do-tempo',
+    }.contains(widget.section.id);
   }
 
   bool _needsEvolutions() {
@@ -225,19 +237,10 @@ class _SectionContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (module.id == 'agenda') {
-      return const SizedBox.shrink();
+      return AgendaSection(sessionController: sessionController);
     }
 
     if (module.id == 'fotos-gerais') {
-      return const SizedBox.shrink();
-    }
-
-    if (const {
-      'resumo',
-      'documentos',
-      'linha-do-tempo',
-      'registros-fotograficos',
-    }.contains(section.id)) {
       return const SizedBox.shrink();
     }
 
@@ -248,16 +251,6 @@ class _SectionContent extends StatelessWidget {
         consultations: data.consultations,
         images: data.images,
         lesions: data.lesions,
-      );
-    }
-
-    if (section.id == 'evolucoes' && patient != null) {
-      final currentPatient = patient!;
-      return PatientEvolutionsSection(
-        key: ValueKey<String>('patient-evolutions-${currentPatient.id}'),
-        sessionController: sessionController,
-        patientId: currentPatient.id,
-        initialEvolutionId: initialEvolutionId,
       );
     }
 
@@ -275,6 +268,36 @@ class _SectionContent extends StatelessWidget {
         sessionController: sessionController,
         patient: data.patient!,
         onUpdated: onPatientUpdated,
+      );
+    }
+
+    if (section.id == 'exames' && patient != null) {
+      final currentPatient = patient!;
+      return PatientExamsSection(
+        key: ValueKey<String>('patient-exams-${currentPatient.id}'),
+        sessionController: sessionController,
+        patientId: currentPatient.id,
+        consultations: data.consultations,
+      );
+    }
+
+    if (section.id == 'documentos' && patient != null) {
+      final currentPatient = patient!;
+      return PatientDocumentsSection(
+        key: ValueKey<String>('patient-documents-${currentPatient.id}'),
+        sessionController: sessionController,
+        patientId: currentPatient.id,
+        consultations: data.consultations,
+      );
+    }
+
+    if (section.id == 'linha-do-tempo' && patient != null) {
+      final currentPatient = patient!;
+      return PatientTimelineSection(
+        key: ValueKey<String>('patient-timeline-${currentPatient.id}'),
+        sessionController: sessionController,
+        patientId: currentPatient.id,
+        consultations: data.consultations,
       );
     }
 
@@ -589,6 +612,7 @@ class _EditPatientDialogState extends State<_EditPatientDialog> {
   final _birthDateController = TextEditingController();
   final _genderController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _medicalHistoryController = TextEditingController();
   final _notesController = TextEditingController();
 
   DateTime? _birthDate;
@@ -605,6 +629,7 @@ class _EditPatientDialogState extends State<_EditPatientDialog> {
         : _formatDate(_birthDate!);
     _genderController.text = widget.patient.gender ?? '';
     _phoneController.text = widget.patient.phone ?? '';
+    _medicalHistoryController.text = widget.patient.medicalHistory ?? '';
     _notesController.text = widget.patient.notes ?? '';
   }
 
@@ -614,6 +639,7 @@ class _EditPatientDialogState extends State<_EditPatientDialog> {
     _birthDateController.dispose();
     _genderController.dispose();
     _phoneController.dispose();
+    _medicalHistoryController.dispose();
     _notesController.dispose();
     super.dispose();
   }
@@ -731,6 +757,17 @@ class _EditPatientDialogState extends State<_EditPatientDialog> {
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
+                  controller: _medicalHistoryController,
+                  enabled: !_isSaving,
+                  minLines: 3,
+                  maxLines: 5,
+                  decoration: const InputDecoration(
+                    labelText: 'Antecedentes',
+                    hintText: 'Opcional',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
                   controller: _notesController,
                   enabled: !_isSaving,
                   minLines: 3,
@@ -834,6 +871,7 @@ class _EditPatientDialogState extends State<_EditPatientDialog> {
         birthDate: _birthDate,
         gender: _emptyToNull(_genderController.text),
         phone: _emptyToNull(_phoneController.text),
+        medicalHistory: _emptyToNull(_medicalHistoryController.text),
         notes: _emptyToNull(_notesController.text),
       );
 

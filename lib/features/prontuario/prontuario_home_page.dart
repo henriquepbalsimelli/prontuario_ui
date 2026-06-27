@@ -210,6 +210,7 @@ class _CreatePatientDialogState extends State<_CreatePatientDialog> {
   final _birthDateController = TextEditingController();
   final _genderController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _medicalHistoryController = TextEditingController();
   final _notesController = TextEditingController();
 
   DateTime? _birthDate;
@@ -222,6 +223,7 @@ class _CreatePatientDialogState extends State<_CreatePatientDialog> {
     _birthDateController.dispose();
     _genderController.dispose();
     _phoneController.dispose();
+    _medicalHistoryController.dispose();
     _notesController.dispose();
     super.dispose();
   }
@@ -328,6 +330,17 @@ class _CreatePatientDialogState extends State<_CreatePatientDialog> {
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
+                  controller: _medicalHistoryController,
+                  enabled: !_isSaving,
+                  minLines: 3,
+                  maxLines: 5,
+                  decoration: const InputDecoration(
+                    labelText: 'Antecedentes',
+                    hintText: 'Opcional',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
                   controller: _notesController,
                   enabled: !_isSaving,
                   minLines: 3,
@@ -423,6 +436,7 @@ class _CreatePatientDialogState extends State<_CreatePatientDialog> {
         birthDate: _birthDate,
         gender: _emptyToNull(_genderController.text),
         phone: _emptyToNull(_phoneController.text),
+        medicalHistory: _emptyToNull(_medicalHistoryController.text),
         notes: _emptyToNull(_notesController.text),
       );
 

@@ -19,6 +19,10 @@ abstract class PatientConsultationsApi {
     required ConsultationCreateRequest payload,
   });
 
+  Future<ConsultationResponse> copyLatestConsultation({
+    required String patientId,
+  });
+
   Future<ConsultationResponse> updateConsultation({
     required String consultationId,
     required ConsultationCreateRequest payload,
@@ -71,6 +75,19 @@ class DioPatientConsultationsApi implements PatientConsultationsApi {
     return _requireConsultationResponse(
       response.data,
       fallback: 'A API respondeu sem os dados da consulta.',
+    );
+  }
+
+  @override
+  Future<ConsultationResponse> copyLatestConsultation({
+    required String patientId,
+  }) async {
+    final response = await _authorizedDio.post<Map<String, dynamic>>(
+      '/patients/$patientId/consultations/copy-latest',
+    );
+    return _requireConsultationResponse(
+      response.data,
+      fallback: 'A API respondeu sem os dados da consulta copiada.',
     );
   }
 
@@ -139,7 +156,11 @@ class DioPatientConsultationsApi implements PatientConsultationsApi {
         ..id = data['id'] as String
         ..doctorId = data['doctor_id'] as String
         ..patientId = data['patient_id'] as String
-        ..consultationDate = dateString == null ? null : DateTime.parse(dateString).toDate()
+        ..consultationDate = dateString == null
+            ? null
+            : DateTime.parse(dateString).toDate()
+        ..diagnosis = data['diagnosis'] as String?
+        ..notes = data['notes'] as String?
         ..chiefComplaint = data['chief_complaint'] as String?
         ..physicalExam = data['physical_exam'] as String?
         ..conduct = data['conduct'] as String?
@@ -150,7 +171,11 @@ class DioPatientConsultationsApi implements PatientConsultationsApi {
   Map<String, dynamic> _serializePayload(ConsultationCreateRequest payload) {
     return <String, dynamic>{
       if (payload.consultationDate != null)
-        'consultation_date': payload.consultationDate!.toDateTime().toIso8601String(),
+        'consultation_date': payload.consultationDate!
+            .toDateTime()
+            .toIso8601String(),
+      'diagnosis': payload.diagnosis,
+      'notes': payload.notes,
       'chief_complaint': payload.chiefComplaint,
       'physical_exam': payload.physicalExam,
       'conduct': payload.conduct,

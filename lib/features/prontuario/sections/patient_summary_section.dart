@@ -23,14 +23,13 @@ class PatientSummarySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final recentEvolutions = [...evolutions]
-      ..sort(
-        (a, b) => _evolutionSortValue(b).compareTo(_evolutionSortValue(a)),
-      );
     final recentConsultations = [...consultations]
       ..sort(
-        (a, b) => _consultationSortValue(b).compareTo(_consultationSortValue(a)),
+        (a, b) => _compareConsultations(a, b),
       );
+    final latestConsultation = recentConsultations.isEmpty
+        ? null
+        : recentConsultations.first;
     final recentImages = [...images]
       ..sort(
         (a, b) => (b.createdAt ?? DateTime(1900)).compareTo(
@@ -47,7 +46,6 @@ class PatientSummarySection extends StatelessWidget {
     return Column(
       children: [
         _ClinicalSignalsCard(
-          evolutions: evolutions,
           consultations: consultations,
           images: images,
           lesions: lesions,
@@ -59,21 +57,9 @@ class PatientSummarySection extends StatelessWidget {
           children: [
             SizedBox(
               width: 420,
-              child: _SummaryListCard<ClinicalEvolution>(
-                title: 'Últimas evoluções',
-                emptyMessage: 'Nenhuma evolução retornada para este paciente.',
-                items: recentEvolutions.take(3).toList(),
-                titleBuilder: (item) => item.originLabel,
-                subtitleBuilder: (item) {
-                  final pieces = [
-                    _formatDateTime(item.occurredAt.toLocal()),
-                    item.hasLinkedConsultation ? 'Consulta vinculada' : null,
-                    _trimOrFallback(item.content, null),
-                  ].whereType<String>().where((item) => item.isNotEmpty).toList();
-                  return pieces.isEmpty
-                      ? 'Sem detalhes complementares.'
-                      : pieces.join(' • ');
-                },
+              child: _LatestConsultationCard(
+                consultation: latestConsultation,
+                patientNotes: patient.notes,
               ),
             ),
             SizedBox(
@@ -140,25 +126,32 @@ class PatientSummarySection extends StatelessWidget {
     );
   }
 
-  DateTime _consultationSortValue(ConsultationResponse item) {
-    final date = item.consultationDate?.toDateTime();
-    return item.createdAt ?? date ?? DateTime(1900);
+  int _compareConsultations(ConsultationResponse a, ConsultationResponse b) {
+    final primary = _consultationPrimarySortValue(b).compareTo(
+      _consultationPrimarySortValue(a),
+    );
+    if (primary != 0) {
+      return primary;
+    }
+    return (b.createdAt ?? DateTime(1900)).compareTo(
+      a.createdAt ?? DateTime(1900),
+    );
   }
 
-  DateTime _evolutionSortValue(ClinicalEvolution item) {
-    return item.createdAt ?? item.occurredAt;
+  DateTime _consultationPrimarySortValue(ConsultationResponse item) {
+    return item.consultationDate?.toDateTime() ??
+        item.createdAt ??
+        DateTime(1900);
   }
 }
 
 class _ClinicalSignalsCard extends StatelessWidget {
   const _ClinicalSignalsCard({
-    required this.evolutions,
     required this.consultations,
     required this.images,
     required this.lesions,
   });
 
-  final List<ClinicalEvolution> evolutions;
   final List<ConsultationResponse> consultations;
   final List<ImageResponse> images;
   final List<LesionResponse> lesions;
@@ -173,9 +166,6 @@ class _ClinicalSignalsCard extends StatelessWidget {
         .length;
 
     final signals = <String>[
-      evolutions.isEmpty
-          ? 'Sem evoluções registradas até agora.'
-          : '${evolutions.length} evolução(ões) disponível(is) para leitura rápida.',
       consultations.isEmpty
           ? 'Sem consultas registradas até agora.'
           : '${consultations.length} consulta(s) disponível(is) no histórico separado.',
@@ -233,6 +223,90 @@ class _ClinicalSignalsCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _LatestConsultationCard extends StatelessWidget {
+  const _LatestConsultationCard({
+    required this.consultation,
+    required this.patientNotes,
+  });
+
+  final ConsultationResponse? consultation;
+  final String? patientNotes;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: nudeAccent),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Resumo clínico',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              color: primaryBrownDark,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 18),
+          _SummaryField(
+            label: 'Diagnóstico da última consulta',
+            value: consultation?.diagnosis,
+          ),
+          const SizedBox(height: 12),
+          _SummaryField(
+            label: 'Conduta da última consulta',
+            value: consultation?.conduct,
+          ),
+          const SizedBox(height: 12),
+          _SummaryField(
+            label: 'Observações livres',
+            value: patientNotes,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryField extends StatelessWidget {
+  const _SummaryField({required this.label, required this.value});
+
+  final String label;
+  final String? value;
+
+  @override
+  Widget build(BuildContext context) {
+    final normalized = value?.trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+            color: nudeTextMuted,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          normalized == null || normalized.isEmpty
+              ? 'Sem informação registrada.'
+              : normalized,
+          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+            color: primaryBrownDark,
+            height: 1.45,
+          ),
+        ),
+      ],
     );
   }
 }

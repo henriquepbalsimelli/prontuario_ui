@@ -123,17 +123,19 @@ class AppSessionController extends ChangeNotifier {
     }
 
     try {
-      _openapi.setBearerAuth('HTTPBearer', currentSession.accessToken);
-      final response = await _openapi.getPatientsApi().listPatientsPatientsGet(
-        page: page,
-        pageSize: pageSize,
-        name: name,
+      final response = await _authorizedDio.get<List<dynamic>>(
+        '/patients',
+        queryParameters: <String, dynamic>{
+          'page': page,
+          'page_size': pageSize,
+          if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+        },
       );
-      final patients = response.data;
-      if (patients == null) {
-        return const [];
-      }
-      return patients.map(PatientContext.fromResponse).toList();
+      final data = response.data ?? const <dynamic>[];
+      return data
+          .whereType<Map<String, dynamic>>()
+          .map(PatientContext.fromJson)
+          .toList();
     } on DioException catch (error) {
       final data = error.response?.data;
       final statusCode = error.response?.statusCode;
@@ -155,6 +157,7 @@ class AppSessionController extends ChangeNotifier {
     DateTime? birthDate,
     String? gender,
     String? phone,
+    String? medicalHistory,
     String? notes,
   }) async {
     final currentSession = _session;
@@ -165,19 +168,17 @@ class AppSessionController extends ChangeNotifier {
     }
 
     try {
-      _openapi.setBearerAuth('HTTPBearer', currentSession.accessToken);
-      final request = PatientCreateRequest(
-        (b) => b
-          ..name = name
-          ..birthDate = _dateFromDateTime(birthDate)
-          ..gender = gender
-          ..phone = phone
-          ..notes = notes,
+      final response = await _authorizedDio.post<Map<String, dynamic>>(
+        '/patients',
+        data: <String, dynamic>{
+          'name': name,
+          'birth_date': _formatDate(birthDate),
+          'gender': gender,
+          'phone': phone,
+          'medical_history': medicalHistory,
+          'notes': notes,
+        },
       );
-
-      final response = await _openapi
-          .getPatientsApi()
-          .createPatientPatientsPost(patientCreateRequest: request);
       final patient = response.data;
       if (patient == null) {
         throw const _AuthException(
@@ -185,7 +186,7 @@ class AppSessionController extends ChangeNotifier {
         );
       }
 
-      final context = PatientContext.fromResponse(patient);
+      final context = PatientContext.fromJson(patient);
       _selectedPatient = context;
       await SessionStorage.saveSelectedPatient(context);
       notifyListeners();
@@ -196,23 +197,27 @@ class AppSessionController extends ChangeNotifier {
   }
 
   Future<PatientContext> fetchSelectedPatientDetails() async {
-    final currentSession = _requireAuthenticatedSession();
     final patientId = _requireSelectedPatientId();
+    final context = await fetchPatientById(patientId);
+    _selectedPatient = context;
+    await SessionStorage.saveSelectedPatient(context);
+    notifyListeners();
+    return context;
+  }
+
+  Future<PatientContext> fetchPatientById(String patientId) async {
+    _requireAuthenticatedSession();
 
     try {
-      _openapi.setBearerAuth('HTTPBearer', currentSession.accessToken);
-      final response = await _openapi
-          .getPatientsApi()
-          .getPatientPatientsPatientIdGet(patientId: patientId);
+      final response = await _authorizedDio.get<Map<String, dynamic>>(
+        '/patients/$patientId',
+      );
       final patient = response.data;
       if (patient == null) {
         throw const _AuthException('A API respondeu sem os dados do paciente.');
       }
 
-      final context = PatientContext.fromResponse(patient);
-      _selectedPatient = context;
-      await SessionStorage.saveSelectedPatient(context);
-      notifyListeners();
+      final context = PatientContext.fromJson(patient);
       return context;
     } on DioException catch (error) {
       throw _AuthException(_dioMessage(error, 'Falha ao carregar paciente.'));
@@ -225,27 +230,23 @@ class AppSessionController extends ChangeNotifier {
     DateTime? birthDate,
     String? gender,
     String? phone,
+    String? medicalHistory,
     String? notes,
   }) async {
-    final currentSession = _requireAuthenticatedSession();
+    _requireAuthenticatedSession();
 
     try {
-      _openapi.setBearerAuth('HTTPBearer', currentSession.accessToken);
-      final request = PatientUpdateRequest(
-        (b) => b
-          ..name = name
-          ..birthDate = _dateFromDateTime(birthDate)
-          ..gender = gender
-          ..phone = phone
-          ..notes = notes,
+      final response = await _authorizedDio.put<Map<String, dynamic>>(
+        '/patients/$patientId',
+        data: <String, dynamic>{
+          'name': name,
+          'birth_date': _formatDate(birthDate),
+          'gender': gender,
+          'phone': phone,
+          'medical_history': medicalHistory,
+          'notes': notes,
+        },
       );
-
-      final response = await _openapi
-          .getPatientsApi()
-          .updatePatientPatientsPatientIdPut(
-            patientId: patientId,
-            patientUpdateRequest: request,
-          );
       final patient = response.data;
       if (patient == null) {
         throw const _AuthException(
@@ -253,7 +254,7 @@ class AppSessionController extends ChangeNotifier {
         );
       }
 
-      final context = PatientContext.fromResponse(patient);
+      final context = PatientContext.fromJson(patient);
       if (_selectedPatient?.id == context.id) {
         _selectedPatient = context;
         await SessionStorage.saveSelectedPatient(context);
@@ -457,8 +458,28 @@ class AppSessionController extends ChangeNotifier {
     return patient.id;
   }
 
-  Date? _dateFromDateTime(DateTime? date) {
-    return date == null ? null : Date(date.year, date.month, date.day);
+  String? _formatDate(DateTime? date) {
+    if (date == null) {
+      return null;
+    }
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return '${date.year}-$month-$day';
+  }
+
+  Dio get _authorizedDio {
+    final session = _requireAuthenticatedSession();
+    return Dio(
+      BaseOptions(
+        baseUrl: apiBaseUrl,
+        connectTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 8),
+        sendTimeout: const Duration(seconds: 8),
+        headers: <String, dynamic>{
+          'Authorization': 'Bearer ${session.accessToken}',
+        },
+      ),
+    );
   }
 
   String _dioMessage(DioException error, String fallback) {

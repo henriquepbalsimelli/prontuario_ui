@@ -13,13 +13,17 @@ class PatientConsultationsController extends ChangeNotifier {
     required AppSessionController sessionController,
     PatientConsultationsApi? api,
   }) : _sessionController = sessionController,
-       _api = api ?? DioPatientConsultationsApi(sessionController: sessionController);
+       _api =
+           api ??
+           DioPatientConsultationsApi(sessionController: sessionController);
 
   static const int pageSize = 20;
   static const int maxComparisons = 3;
 
   final AppSessionController _sessionController;
   final PatientConsultationsApi _api;
+
+  AppSessionController get sessionController => _sessionController;
 
   List<ConsultationResponse> _items = const <ConsultationResponse>[];
   List<ClinicalEvolution> _linkedEvolutions = const <ClinicalEvolution>[];
@@ -38,26 +42,28 @@ class PatientConsultationsController extends ChangeNotifier {
   String? _detailError;
   String? _submitError;
   String? _feedbackMessage;
+  String? _highlightedConsultationId;
 
   DateTime? consultationDate;
+  String diagnosis = '';
+  String notes = '';
   String chiefComplaint = '';
   String physicalExam = '';
   String conduct = '';
 
   List<ConsultationResponse> get items => List.unmodifiable(_items);
-  List<ClinicalEvolution> get linkedEvolutions => List.unmodifiable(_linkedEvolutions);
+  List<ClinicalEvolution> get linkedEvolutions =>
+      List.unmodifiable(_linkedEvolutions);
   ConsultationResponse? get activeConsultation => _activeConsultation;
   List<ConsultationResponse> get comparisonItems => List.unmodifiable(
-    _comparisonIds
-        .map((id) {
-          for (final item in _items) {
-            if (item.id == id) {
-              return item;
-            }
-          }
-          return null;
-        })
-        .whereType<ConsultationResponse>(),
+    _comparisonIds.map((id) {
+      for (final item in _items) {
+        if (item.id == id) {
+          return item;
+        }
+      }
+      return null;
+    }).whereType<ConsultationResponse>(),
   );
   PatientConsultationViewMode get mode => _mode;
   bool get isListLoading => _isListLoading;
@@ -70,12 +76,16 @@ class PatientConsultationsController extends ChangeNotifier {
   String? get detailError => _detailError;
   String? get submitError => _submitError;
   String? get feedbackMessage => _feedbackMessage;
+  String? get highlightedConsultationId => _highlightedConsultationId;
 
-  bool isSelectedForComparison(String consultationId) => _comparisonIds.contains(consultationId);
+  bool isSelectedForComparison(String consultationId) =>
+      _comparisonIds.contains(consultationId);
   bool get isDirty {
     switch (_mode) {
       case PatientConsultationViewMode.creating:
         return consultationDate != null ||
+            diagnosis.trim().isNotEmpty ||
+            notes.trim().isNotEmpty ||
             chiefComplaint.trim().isNotEmpty ||
             physicalExam.trim().isNotEmpty ||
             conduct.trim().isNotEmpty;
@@ -86,6 +96,8 @@ class PatientConsultationsController extends ChangeNotifier {
         }
         return consultationDate?.toIso8601String() !=
                 active.consultationDate?.toDateTime().toIso8601String() ||
+            diagnosis.trim() != (active.diagnosis ?? '').trim() ||
+            notes.trim() != (active.notes ?? '').trim() ||
             chiefComplaint.trim() != (active.chiefComplaint ?? '').trim() ||
             physicalExam.trim() != (active.physicalExam ?? '').trim() ||
             conduct.trim() != (active.conduct ?? '').trim();
@@ -131,7 +143,10 @@ class PatientConsultationsController extends ChangeNotifier {
     _detailError = null;
     _submitError = null;
     _feedbackMessage = null;
+    _highlightedConsultationId = null;
     consultationDate = null;
+    diagnosis = '';
+    notes = '';
     chiefComplaint = '';
     physicalExam = '';
     conduct = '';
@@ -161,7 +176,10 @@ class PatientConsultationsController extends ChangeNotifier {
       _page = nextPage;
       _hasMore = nextItems.length == pageSize;
     } on DioException catch (error) {
-      _listError = _errorMessage(error, fallback: 'Falha ao carregar mais consultas.');
+      _listError = _errorMessage(
+        error,
+        fallback: 'Falha ao carregar mais consultas.',
+      );
     } finally {
       _isLoadingMore = false;
       notifyListeners();
@@ -192,7 +210,9 @@ class PatientConsultationsController extends ChangeNotifier {
 
   void toggleComparison(String consultationId) {
     if (_comparisonIds.contains(consultationId)) {
-      _comparisonIds = _comparisonIds.where((id) => id != consultationId).toList();
+      _comparisonIds = _comparisonIds
+          .where((id) => id != consultationId)
+          .toList();
       notifyListeners();
       return;
     }
@@ -212,6 +232,8 @@ class PatientConsultationsController extends ChangeNotifier {
     _feedbackMessage = null;
     _linkedEvolutions = const <ClinicalEvolution>[];
     consultationDate = DateTime.now().toLocal();
+    diagnosis = '';
+    notes = '';
     chiefComplaint = '';
     physicalExam = '';
     conduct = '';
@@ -240,6 +262,7 @@ class PatientConsultationsController extends ChangeNotifier {
     } else {
       _mode = PatientConsultationViewMode.reading;
       consultationDate = null;
+      notes = '';
       chiefComplaint = '';
       physicalExam = '';
       conduct = '';
@@ -258,6 +281,16 @@ class PatientConsultationsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void updateDiagnosis(String value) {
+    diagnosis = value;
+    notifyListeners();
+  }
+
+  void updateNotes(String value) {
+    notes = value;
+    notifyListeners();
+  }
+
   void updatePhysicalExam(String value) {
     physicalExam = value;
     notifyListeners();
@@ -273,6 +306,14 @@ class PatientConsultationsController extends ChangeNotifier {
       return;
     }
     _feedbackMessage = null;
+    notifyListeners();
+  }
+
+  void clearHighlightedConsultation() {
+    if (_highlightedConsultationId == null) {
+      return;
+    }
+    _highlightedConsultationId = null;
     notifyListeners();
   }
 
@@ -304,6 +345,8 @@ class PatientConsultationsController extends ChangeNotifier {
       final payload = ConsultationCreateRequest(
         (b) => b
           ..consultationDate = consultationDate?.toDate()
+          ..diagnosis = _normalizeNullable(diagnosis)
+          ..notes = _normalizeNullable(notes)
           ..chiefComplaint = _normalizeNullable(chiefComplaint)
           ..physicalExam = _normalizeNullable(physicalExam)
           ..conduct = _normalizeNullable(conduct),
@@ -334,10 +377,14 @@ class PatientConsultationsController extends ChangeNotifier {
         await _handleDetailError(
           error,
           consultationId: _activeConsultation?.id,
-          fallbackMessage: 'A consulta não está mais disponível. A lista foi recarregada.',
+          fallbackMessage:
+              'A consulta não está mais disponível. A lista foi recarregada.',
         );
       } else {
-        _submitError = _errorMessage(error, fallback: 'Falha ao salvar consulta.');
+        _submitError = _errorMessage(
+          error,
+          fallback: 'Falha ao salvar consulta.',
+        );
       }
       return false;
     } finally {
@@ -346,16 +393,19 @@ class PatientConsultationsController extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadFirstPage(String patientId, {String? skipConsultationId}) async {
+  Future<void> _loadFirstPage(
+    String patientId, {
+    String? skipConsultationId,
+  }) async {
     try {
       final items = await _api.listConsultations(
         patientId: patientId,
         page: 1,
         pageSize: pageSize,
       );
-      _items = _sortConsultations(items)
-          .where((item) => item.id != skipConsultationId)
-          .toList();
+      _items = _sortConsultations(
+        items,
+      ).where((item) => item.id != skipConsultationId).toList();
       _syncComparisonIds();
       _page = 1;
       _hasMore = items.length == pageSize;
@@ -363,7 +413,10 @@ class PatientConsultationsController extends ChangeNotifier {
         await selectConsultation(_items.first.id);
       }
     } on DioException catch (error) {
-      _listError = _errorMessage(error, fallback: 'Falha ao carregar consultas.');
+      _listError = _errorMessage(
+        error,
+        fallback: 'Falha ao carregar consultas.',
+      );
     }
   }
 
@@ -390,7 +443,9 @@ class PatientConsultationsController extends ChangeNotifier {
     if (error.response?.statusCode == 404) {
       if (consultationId != null) {
         _items = _items.where((item) => item.id != consultationId).toList();
-        _comparisonIds = _comparisonIds.where((id) => id != consultationId).toList();
+        _comparisonIds = _comparisonIds
+            .where((id) => id != consultationId)
+            .toList();
         if (_activeConsultation?.id == consultationId) {
           _activeConsultation = null;
           _linkedEvolutions = const <ClinicalEvolution>[];
@@ -404,21 +459,59 @@ class PatientConsultationsController extends ChangeNotifier {
         skipConsultationId: consultationId,
       );
     } else {
-      _detailError = _errorMessage(error, fallback: 'Falha ao carregar consulta.');
+      _detailError = _errorMessage(
+        error,
+        fallback: 'Falha ao carregar consulta.',
+      );
     }
   }
 
   void _applyForm(ConsultationResponse consultation) {
     consultationDate = consultation.consultationDate?.toDateTime().toLocal();
+    diagnosis = consultation.diagnosis ?? '';
+    notes = consultation.notes ?? '';
     chiefComplaint = consultation.chiefComplaint ?? '';
     physicalExam = consultation.physicalExam ?? '';
     conduct = consultation.conduct ?? '';
   }
 
+  Future<bool> copyLatest() async {
+    if (_isSubmitting) {
+      return false;
+    }
+    _isSubmitting = true;
+    _submitError = null;
+    _feedbackMessage = null;
+    notifyListeners();
+    try {
+      final saved = await _api.copyLatestConsultation(
+        patientId: _requirePatientId(),
+      );
+      _upsertItem(saved);
+      _activeConsultation = saved;
+      _mode = PatientConsultationViewMode.editing;
+      _applyForm(saved);
+      _linkedEvolutions = const <ClinicalEvolution>[];
+      _highlightedConsultationId = saved.id;
+      _feedbackMessage = 'Consulta copiada da anterior.';
+      return true;
+    } on DioException catch (error) {
+      _submitError = _errorMessage(
+        error,
+        fallback: 'Falha ao copiar a consulta anterior.',
+      );
+      return false;
+    } finally {
+      _isSubmitting = false;
+      notifyListeners();
+    }
+  }
+
   void _upsertItem(ConsultationResponse saved) {
-    _items = _sortConsultations(
-      <ConsultationResponse>[..._items.where((item) => item.id != saved.id), saved],
-    );
+    _items = _sortConsultations(<ConsultationResponse>[
+      ..._items.where((item) => item.id != saved.id),
+      saved,
+    ]);
     _syncComparisonIds();
   }
 
@@ -427,7 +520,9 @@ class PatientConsultationsController extends ChangeNotifier {
     _comparisonIds = _comparisonIds.where(validIds.contains).toList();
   }
 
-  List<ConsultationResponse> _sortConsultations(List<ConsultationResponse> items) {
+  List<ConsultationResponse> _sortConsultations(
+    List<ConsultationResponse> items,
+  ) {
     final sorted = items.toList();
     sorted.sort((a, b) {
       final dateCompare = _sortValue(b).compareTo(_sortValue(a));
@@ -440,7 +535,9 @@ class PatientConsultationsController extends ChangeNotifier {
   }
 
   DateTime _sortValue(ConsultationResponse item) {
-    return item.consultationDate?.toDateTime() ?? item.createdAt ?? DateTime(1900);
+    return item.consultationDate?.toDateTime() ??
+        item.createdAt ??
+        DateTime(1900);
   }
 
   String _requirePatientId() {
@@ -460,8 +557,10 @@ class PatientConsultationsController extends ChangeNotifier {
     final statusCode = error.response?.statusCode;
     final data = error.response?.data;
     final detail = switch (data) {
-      Map<dynamic, dynamic>() when data['detail'] != null => data['detail'].toString(),
-      _ when error.message != null && error.message!.trim().isNotEmpty => error.message!.trim(),
+      Map<dynamic, dynamic>() when data['detail'] != null =>
+        data['detail'].toString(),
+      _ when error.message != null && error.message!.trim().isNotEmpty =>
+        error.message!.trim(),
       _ => fallback,
     };
     if (statusCode == null) {

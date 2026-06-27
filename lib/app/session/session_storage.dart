@@ -15,6 +15,8 @@ class SessionStorage {
   static const _selectedPatientBirthDateKey = 'patient.selected.birth_date';
   static const _selectedPatientPhoneKey = 'patient.selected.phone';
   static const _selectedPatientGenderKey = 'patient.selected.gender';
+  static const _selectedPatientMedicalHistoryKey =
+      'patient.selected.medical_history';
   static const _selectedPatientNotesKey = 'patient.selected.notes';
 
   static Future<void> save(StoredSession session) async {
@@ -86,6 +88,14 @@ class SessionStorage {
     } else {
       await prefs.remove(_selectedPatientGenderKey);
     }
+    if (patient.medicalHistory != null) {
+      await prefs.setString(
+        _selectedPatientMedicalHistoryKey,
+        patient.medicalHistory!,
+      );
+    } else {
+      await prefs.remove(_selectedPatientMedicalHistoryKey);
+    }
     if (patient.notes != null) {
       await prefs.setString(_selectedPatientNotesKey, patient.notes!);
     } else {
@@ -107,6 +117,7 @@ class SessionStorage {
       birthDate: _parseDate(prefs.getString(_selectedPatientBirthDateKey)),
       phone: prefs.getString(_selectedPatientPhoneKey),
       gender: prefs.getString(_selectedPatientGenderKey),
+      medicalHistory: prefs.getString(_selectedPatientMedicalHistoryKey),
       notes: prefs.getString(_selectedPatientNotesKey),
     );
   }
@@ -118,6 +129,7 @@ class SessionStorage {
     await prefs.remove(_selectedPatientBirthDateKey);
     await prefs.remove(_selectedPatientPhoneKey);
     await prefs.remove(_selectedPatientGenderKey);
+    await prefs.remove(_selectedPatientMedicalHistoryKey);
     await prefs.remove(_selectedPatientNotesKey);
   }
 
