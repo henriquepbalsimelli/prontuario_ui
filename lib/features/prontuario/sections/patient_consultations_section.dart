@@ -3,11 +3,13 @@ import 'package:openapi/openapi.dart';
 
 import '../../../app/app_theme.dart';
 import '../../../app/session/app_session_controller.dart';
+import '../controllers/consultation_medications_draft_controller.dart';
 import '../controllers/doctor_templates_api.dart';
 import '../controllers/doctor_templates_controller.dart';
+import '../models/continuous_medication.dart';
 import '../models/doctor_template.dart';
 import '../controllers/patient_consultations_controller.dart';
-import '../widgets/patient_quick_actions.dart';
+import '../widgets/consultation_continuous_medications_editor.dart';
 
 class PatientConsultationsSection extends StatefulWidget {
   const PatientConsultationsSection({
@@ -30,6 +32,8 @@ class _PatientConsultationsSectionState
     extends State<PatientConsultationsSection> {
   late final PatientConsultationsController _controller;
   final ScrollController _listScrollController = ScrollController();
+  final GlobalKey<_ConsultationMainPaneState> _mainPaneKey =
+      GlobalKey<_ConsultationMainPaneState>();
 
   @override
   void initState() {
@@ -80,38 +84,11 @@ class _PatientConsultationsSectionState
         return LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxWidth < 1100;
-            if (compact) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _ConsultationsListPane(
-                    controller: _controller,
-                    scrollController: _listScrollController,
-                    onCreate: () => _handleCreate(context),
-                    onCopyLatest: () => _handleCopyLatest(context),
-                    onSelect: (id) => _handleSelect(context, id),
-                    onToggleComparison: _controller.toggleComparison,
-                  ),
-                  const SizedBox(height: 18),
-                  _ConsultationMainPane(controller: _controller),
-                  const SizedBox(height: 18),
-                  _ConsultationComparisonBlock(
-                    controller: _controller,
-                    compact: true,
-                  ),
-                ],
-              );
-            }
-
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: 360,
-                      child: _ConsultationsListPane(
+            final content = compact
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _ConsultationsListPane(
                         controller: _controller,
                         scrollController: _listScrollController,
                         onCreate: () => _handleCreate(context),
@@ -119,20 +96,53 @@ class _PatientConsultationsSectionState
                         onSelect: (id) => _handleSelect(context, id),
                         onToggleComparison: _controller.toggleComparison,
                       ),
-                    ),
-                    const SizedBox(width: 18),
-                    Expanded(
-                      child: _ConsultationMainPane(controller: _controller),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                _ConsultationComparisonBlock(
-                  controller: _controller,
-                  compact: false,
-                ),
-              ],
-            );
+                      const SizedBox(height: 18),
+                      _ConsultationMainPane(
+                        key: _mainPaneKey,
+                        controller: _controller,
+                      ),
+                      const SizedBox(height: 18),
+                      _ConsultationComparisonBlock(
+                        controller: _controller,
+                        compact: true,
+                      ),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: 360,
+                            child: _ConsultationsListPane(
+                              controller: _controller,
+                              scrollController: _listScrollController,
+                              onCreate: () => _handleCreate(context),
+                              onCopyLatest: () => _handleCopyLatest(context),
+                              onSelect: (id) => _handleSelect(context, id),
+                              onToggleComparison: _controller.toggleComparison,
+                            ),
+                          ),
+                          const SizedBox(width: 18),
+                          Expanded(
+                            child: _ConsultationMainPane(
+                              key: _mainPaneKey,
+                              controller: _controller,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      _ConsultationComparisonBlock(
+                        controller: _controller,
+                        compact: false,
+                      ),
+                    ],
+                  );
+
+            return content;
           },
         );
       },
@@ -181,7 +191,9 @@ class _PatientConsultationsSectionState
   }
 
   Future<bool> _confirmDiscardIfNeeded(BuildContext context) async {
-    if (!_controller.isDirty) {
+    final hasPendingLocalChanges =
+        _mainPaneKey.currentState?.hasPendingLocalChanges ?? false;
+    if (!_controller.isDirty && !hasPendingLocalChanges) {
       return true;
     }
     final confirmed = await showDialog<bool>(
@@ -312,6 +324,7 @@ class _ConsultationsListBody extends StatelessWidget {
     }
 
     return Scrollbar(
+      controller: scrollController,
       child: ListView(
         controller: scrollController,
         children: [
@@ -494,7 +507,7 @@ class _ConsultationHistoryTile extends StatelessWidget {
 }
 
 class _ConsultationMainPane extends StatefulWidget {
-  const _ConsultationMainPane({required this.controller});
+  const _ConsultationMainPane({super.key, required this.controller});
 
   final PatientConsultationsController controller;
 
@@ -508,6 +521,17 @@ class _ConsultationMainPaneState extends State<_ConsultationMainPane> {
   late final TextEditingController _chiefComplaintController;
   late final TextEditingController _physicalExamController;
   late final TextEditingController _conductController;
+  late final TextEditingController _antecedentsController;
+  late final ConsultationMedicationsDraftController _medicationsDraftController;
+  bool _isSyncingTextControllers = false;
+  int _lastMedicationSnapshotVersion = -1;
+  List<ContinuousMedicationDraft> _baselineMedicationDrafts =
+      const <ContinuousMedicationDraft>[];
+
+  bool get hasPendingLocalChanges => !_areDraftListsEqual(
+    _medicationsDraftController.drafts,
+    _baselineMedicationDrafts,
+  );
 
   @override
   void initState() {
@@ -517,27 +541,62 @@ class _ConsultationMainPaneState extends State<_ConsultationMainPane> {
     _chiefComplaintController = TextEditingController();
     _physicalExamController = TextEditingController();
     _conductController = TextEditingController();
+    _antecedentsController = TextEditingController();
+    _medicationsDraftController = ConsultationMedicationsDraftController(
+      initialDrafts: widget.controller.continuousMedicationDrafts,
+    );
+    _baselineMedicationDrafts = widget.controller.continuousMedicationDrafts;
+    _lastMedicationSnapshotVersion =
+        widget.controller.medicationSnapshotVersion;
+    widget.controller.addListener(_handleControllerChanged);
+    _diagnosisController.addListener(_handleDiagnosisChanged);
+    _notesController.addListener(_handleNotesChanged);
+    _chiefComplaintController.addListener(_handleChiefComplaintChanged);
+    _physicalExamController.addListener(_handlePhysicalExamChanged);
+    _conductController.addListener(_handleConductChanged);
+    _antecedentsController.addListener(_handleAntecedentsChanged);
+    _syncFromController();
   }
 
   @override
   void didUpdateWidget(covariant _ConsultationMainPane oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _syncControllers();
+    if (oldWidget.controller == widget.controller) {
+      return;
+    }
+    oldWidget.controller.removeListener(_handleControllerChanged);
+    widget.controller.addListener(_handleControllerChanged);
+    _baselineMedicationDrafts = widget.controller.continuousMedicationDrafts;
+    _lastMedicationSnapshotVersion =
+        widget.controller.medicationSnapshotVersion;
+    _medicationsDraftController.setDrafts(
+      _baselineMedicationDrafts,
+      notify: false,
+    );
+    _syncFromController();
   }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_handleControllerChanged);
+    _diagnosisController.removeListener(_handleDiagnosisChanged);
+    _notesController.removeListener(_handleNotesChanged);
+    _chiefComplaintController.removeListener(_handleChiefComplaintChanged);
+    _physicalExamController.removeListener(_handlePhysicalExamChanged);
+    _conductController.removeListener(_handleConductChanged);
+    _antecedentsController.removeListener(_handleAntecedentsChanged);
     _diagnosisController.dispose();
     _notesController.dispose();
     _chiefComplaintController.dispose();
     _physicalExamController.dispose();
     _conductController.dispose();
+    _antecedentsController.dispose();
+    _medicationsDraftController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    _syncControllers();
     final controller = widget.controller;
     final editable = controller.mode != PatientConsultationViewMode.reading;
     final active = controller.activeConsultation;
@@ -576,9 +635,7 @@ class _ConsultationMainPaneState extends State<_ConsultationMainPane> {
                   ),
                   const SizedBox(width: 8),
                   FilledButton(
-                    onPressed: controller.isSubmitting
-                        ? null
-                        : controller.submit,
+                    onPressed: controller.isSubmitting ? null : _handleSubmit,
                     child: Text(
                       controller.isSubmitting ? 'Salvando...' : 'Salvar',
                     ),
@@ -619,15 +676,6 @@ class _ConsultationMainPaneState extends State<_ConsultationMainPane> {
                 body: 'Abra um item da lista ou crie uma nova consulta.',
               )
             else ...[
-              if (widget.controller.sessionController.selectedPatient !=
-                  null) ...[
-                PatientQuickActionsRow(
-                  sessionController: widget.controller.sessionController,
-                  patient: widget.controller.sessionController.selectedPatient!,
-                  compact: true,
-                ),
-                const SizedBox(height: 16),
-              ],
               _ConsultationDateField(
                 value: controller.consultationDate,
                 readOnly: !editable,
@@ -639,7 +687,6 @@ class _ConsultationMainPaneState extends State<_ConsultationMainPane> {
                 controller: _diagnosisController,
                 readOnly: !editable,
                 minLines: 2,
-                onChanged: controller.updateDiagnosis,
               ),
               const SizedBox(height: 16),
               _TextAreaField(
@@ -647,7 +694,6 @@ class _ConsultationMainPaneState extends State<_ConsultationMainPane> {
                 controller: _notesController,
                 readOnly: !editable,
                 minLines: 2,
-                onChanged: controller.updateNotes,
               ),
               const SizedBox(height: 16),
               _TextAreaField(
@@ -655,7 +701,6 @@ class _ConsultationMainPaneState extends State<_ConsultationMainPane> {
                 controller: _chiefComplaintController,
                 readOnly: !editable,
                 minLines: 2,
-                onChanged: controller.updateChiefComplaint,
               ),
               const SizedBox(height: 16),
               _TextAreaField(
@@ -663,7 +708,6 @@ class _ConsultationMainPaneState extends State<_ConsultationMainPane> {
                 controller: _physicalExamController,
                 readOnly: !editable,
                 minLines: 4,
-                onChanged: controller.updatePhysicalExam,
               ),
               const SizedBox(height: 16),
               _TextAreaField(
@@ -671,7 +715,19 @@ class _ConsultationMainPaneState extends State<_ConsultationMainPane> {
                 controller: _conductController,
                 readOnly: !editable,
                 minLines: 4,
-                onChanged: controller.updateConduct,
+              ),
+              const SizedBox(height: 16),
+              _TextAreaField(
+                label: 'Antecedentes da consulta',
+                controller: _antecedentsController,
+                readOnly: !editable || controller.isSnapshotsLoading,
+                minLines: 5,
+              ),
+              const SizedBox(height: 16),
+              ConsultationContinuousMedicationsEditor(
+                controller: _medicationsDraftController,
+                readOnly: !editable,
+                isLoading: controller.isSnapshotsLoading,
               ),
               if (editable) ...[
                 const SizedBox(height: 10),
@@ -691,38 +747,132 @@ class _ConsultationMainPaneState extends State<_ConsultationMainPane> {
     );
   }
 
-  void _syncControllers() {
-    final controller = widget.controller;
-    if (_diagnosisController.text != controller.diagnosis) {
-      _diagnosisController.text = controller.diagnosis;
-      _diagnosisController.selection = TextSelection.collapsed(
-        offset: _diagnosisController.text.length,
-      );
+  void _handleControllerChanged() {
+    if (!mounted) {
+      return;
     }
-    if (_notesController.text != controller.notes) {
-      _notesController.text = controller.notes;
-      _notesController.selection = TextSelection.collapsed(
-        offset: _notesController.text.length,
+    _syncFromController();
+  }
+
+  void _syncFromController() {
+    _isSyncingTextControllers = true;
+    try {
+      _syncTextController(_diagnosisController, widget.controller.diagnosis);
+      _syncTextController(_notesController, widget.controller.notes);
+      _syncTextController(
+        _chiefComplaintController,
+        widget.controller.chiefComplaint,
       );
-    }
-    if (_chiefComplaintController.text != controller.chiefComplaint) {
-      _chiefComplaintController.text = controller.chiefComplaint;
-      _chiefComplaintController.selection = TextSelection.collapsed(
-        offset: _chiefComplaintController.text.length,
+      _syncTextController(
+        _physicalExamController,
+        widget.controller.physicalExam,
       );
-    }
-    if (_physicalExamController.text != controller.physicalExam) {
-      _physicalExamController.text = controller.physicalExam;
-      _physicalExamController.selection = TextSelection.collapsed(
-        offset: _physicalExamController.text.length,
+      _syncTextController(_conductController, widget.controller.conduct);
+      _syncTextController(
+        _antecedentsController,
+        widget.controller.antecedents,
       );
+      if (_lastMedicationSnapshotVersion !=
+          widget.controller.medicationSnapshotVersion) {
+        _lastMedicationSnapshotVersion =
+            widget.controller.medicationSnapshotVersion;
+        _baselineMedicationDrafts =
+            widget.controller.continuousMedicationDrafts;
+        _medicationsDraftController.setDrafts(
+          _baselineMedicationDrafts,
+          notify: false,
+        );
+      }
+    } finally {
+      _isSyncingTextControllers = false;
     }
-    if (_conductController.text != controller.conduct) {
-      _conductController.text = controller.conduct;
-      _conductController.selection = TextSelection.collapsed(
-        offset: _conductController.text.length,
-      );
+  }
+
+  void _syncTextController(TextEditingController controller, String value) {
+    if (controller.text == value) {
+      return;
     }
+    controller.text = value;
+    controller.selection = TextSelection.collapsed(offset: value.length);
+  }
+
+  void _handleDiagnosisChanged() {
+    if (_isSyncingTextControllers) {
+      return;
+    }
+    widget.controller.updateDiagnosis(_diagnosisController.text, notify: false);
+  }
+
+  void _handleNotesChanged() {
+    if (_isSyncingTextControllers) {
+      return;
+    }
+    widget.controller.updateNotes(_notesController.text, notify: false);
+  }
+
+  void _handleChiefComplaintChanged() {
+    if (_isSyncingTextControllers) {
+      return;
+    }
+    widget.controller.updateChiefComplaint(
+      _chiefComplaintController.text,
+      notify: false,
+    );
+  }
+
+  void _handlePhysicalExamChanged() {
+    if (_isSyncingTextControllers) {
+      return;
+    }
+    widget.controller.updatePhysicalExam(
+      _physicalExamController.text,
+      notify: false,
+    );
+  }
+
+  void _handleConductChanged() {
+    if (_isSyncingTextControllers) {
+      return;
+    }
+    widget.controller.updateConduct(_conductController.text, notify: false);
+  }
+
+  void _handleAntecedentsChanged() {
+    if (_isSyncingTextControllers) {
+      return;
+    }
+    widget.controller.updateAntecedents(
+      _antecedentsController.text,
+      notify: false,
+    );
+  }
+
+  Future<void> _handleSubmit() async {
+    await widget.controller.submit(
+      medicationDrafts: _medicationsDraftController.drafts,
+    );
+  }
+
+  bool _areDraftListsEqual(
+    List<ContinuousMedicationDraft> left,
+    List<ContinuousMedicationDraft> right,
+  ) {
+    if (left.length != right.length) {
+      return false;
+    }
+    for (var index = 0; index < left.length; index++) {
+      final a = left[index];
+      final b = right[index];
+      if (a.draftKey != b.draftKey ||
+          a.id != b.id ||
+          a.name != b.name ||
+          a.dosage != b.dosage ||
+          a.notes != b.notes ||
+          a.active != b.active) {
+        return false;
+      }
+    }
+    return true;
   }
 
   Future<void> _openConductTemplateDialog(BuildContext context) async {
@@ -1063,14 +1213,12 @@ class _TextAreaField extends StatelessWidget {
     required this.label,
     required this.controller,
     required this.readOnly,
-    required this.onChanged,
     this.minLines = 3,
   });
 
   final String label;
   final TextEditingController controller;
   final bool readOnly;
-  final ValueChanged<String> onChanged;
   final int minLines;
 
   @override
@@ -1080,7 +1228,6 @@ class _TextAreaField extends StatelessWidget {
       readOnly: readOnly,
       minLines: minLines,
       maxLines: null,
-      onChanged: onChanged,
       decoration: InputDecoration(labelText: label, alignLabelWithHint: true),
     );
   }

@@ -5,6 +5,44 @@ import '../../../app/app_theme.dart';
 import '../../../app/session/app_session_controller.dart';
 import '../models/clinical_evolution.dart';
 
+class ConsultationMedicationPayload {
+  const ConsultationMedicationPayload({
+    this.id,
+    required this.name,
+    this.dosage,
+    this.notes,
+    required this.active,
+  });
+
+  final String? id;
+  final String name;
+  final String? dosage;
+  final String? notes;
+  final bool active;
+}
+
+class ConsultationUpsertPayload {
+  const ConsultationUpsertPayload({
+    this.consultationDate,
+    this.diagnosis,
+    this.notes,
+    this.chiefComplaint,
+    this.physicalExam,
+    this.conduct,
+    this.medicalHistoryBody,
+    this.continuousMedications = const <ConsultationMedicationPayload>[],
+  });
+
+  final Date? consultationDate;
+  final String? diagnosis;
+  final String? notes;
+  final String? chiefComplaint;
+  final String? physicalExam;
+  final String? conduct;
+  final String? medicalHistoryBody;
+  final List<ConsultationMedicationPayload> continuousMedications;
+}
+
 abstract class PatientConsultationsApi {
   Future<List<ConsultationResponse>> listConsultations({
     required String patientId,
@@ -16,7 +54,7 @@ abstract class PatientConsultationsApi {
 
   Future<ConsultationResponse> createConsultation({
     required String patientId,
-    required ConsultationCreateRequest payload,
+    required ConsultationUpsertPayload payload,
   });
 
   Future<ConsultationResponse> copyLatestConsultation({
@@ -25,7 +63,7 @@ abstract class PatientConsultationsApi {
 
   Future<ConsultationResponse> updateConsultation({
     required String consultationId,
-    required ConsultationCreateRequest payload,
+    required ConsultationUpsertPayload payload,
   });
 
   Future<List<ClinicalEvolution>> listLinkedEvolutions({
@@ -55,7 +93,7 @@ class DioPatientConsultationsApi implements PatientConsultationsApi {
   @override
   Future<ConsultationResponse> createConsultation({
     required String patientId,
-    required ConsultationCreateRequest payload,
+    required ConsultationUpsertPayload payload,
   }) async {
     final response = await _authorizedDio.post<Map<String, dynamic>>(
       '/patients/$patientId/consultations',
@@ -125,7 +163,7 @@ class DioPatientConsultationsApi implements PatientConsultationsApi {
   @override
   Future<ConsultationResponse> updateConsultation({
     required String consultationId,
-    required ConsultationCreateRequest payload,
+    required ConsultationUpsertPayload payload,
   }) async {
     final response = await _authorizedDio.put<Map<String, dynamic>>(
       '/consultations/$consultationId',
@@ -168,7 +206,7 @@ class DioPatientConsultationsApi implements PatientConsultationsApi {
     );
   }
 
-  Map<String, dynamic> _serializePayload(ConsultationCreateRequest payload) {
+  Map<String, dynamic> _serializePayload(ConsultationUpsertPayload payload) {
     return <String, dynamic>{
       if (payload.consultationDate != null)
         'consultation_date': payload.consultationDate!
@@ -179,6 +217,18 @@ class DioPatientConsultationsApi implements PatientConsultationsApi {
       'chief_complaint': payload.chiefComplaint,
       'physical_exam': payload.physicalExam,
       'conduct': payload.conduct,
+      'medical_history_body': payload.medicalHistoryBody,
+      'continuous_medications': payload.continuousMedications
+          .map(
+            (item) => <String, dynamic>{
+              if (item.id != null) 'id': item.id,
+              'name': item.name,
+              'dosage': item.dosage,
+              'notes': item.notes,
+              'active': item.active,
+            },
+          )
+          .toList(),
     };
   }
 

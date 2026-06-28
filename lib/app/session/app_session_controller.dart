@@ -270,19 +270,18 @@ class AppSessionController extends ChangeNotifier {
     int page = 1,
     int pageSize = 20,
   }) async {
-    final currentSession = _requireAuthenticatedSession();
     final patientId = _requireSelectedPatientId();
 
     try {
-      _openapi.setBearerAuth('HTTPBearer', currentSession.accessToken);
-      final response = await _openapi
-          .getConsultationsApi()
-          .listConsultationsPatientsPatientIdConsultationsGet(
-            patientId: patientId,
-            page: page,
-            pageSize: pageSize,
-          );
-      return response.data?.toList() ?? const [];
+      final response = await _authorizedDio.get<List<dynamic>>(
+        '/patients/$patientId/consultations',
+        queryParameters: <String, dynamic>{'page': page, 'page_size': pageSize},
+      );
+      final data = response.data ?? const <dynamic>[];
+      return data
+          .whereType<Map<String, dynamic>>()
+          .map(_parseConsultationResponse)
+          .toList();
     } on DioException catch (error) {
       throw _AuthException(_dioMessage(error, 'Falha ao carregar consultas.'));
     }
@@ -465,6 +464,32 @@ class AppSessionController extends ChangeNotifier {
     final month = date.month.toString().padLeft(2, '0');
     final day = date.day.toString().padLeft(2, '0');
     return '${date.year}-$month-$day';
+  }
+
+  ConsultationResponse _parseConsultationResponse(Map<String, dynamic> data) {
+    final consultationDate = data['consultation_date'] as String?;
+    return ConsultationResponse(
+      (b) => b
+        ..id = data['id'] as String
+        ..doctorId = data['doctor_id'] as String
+        ..patientId = data['patient_id'] as String
+        ..consultationDate = consultationDate == null
+            ? null
+            : DateTime.parse(consultationDate).toDate()
+        ..diagnosis = data['diagnosis'] as String?
+        ..notes = data['notes'] as String?
+        ..chiefComplaint = data['chief_complaint'] as String?
+        ..physicalExam = data['physical_exam'] as String?
+        ..conduct = data['conduct'] as String?
+        ..createdAt = _parseDateTime(data['created_at']),
+    );
+  }
+
+  DateTime? _parseDateTime(Object? value) {
+    if (value is! String || value.isEmpty) {
+      return null;
+    }
+    return DateTime.tryParse(value);
   }
 
   Dio get _authorizedDio {

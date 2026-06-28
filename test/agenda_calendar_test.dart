@@ -2,100 +2,85 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:prontuario_ui/features/agenda/models/agenda_calendar.dart';
 
 void main() {
-  test('builds visible days and interval bounds correctly', () {
-    final layout = buildAgendaViewportLayout(
-      viewportWidth: 980,
-      density: AgendaDensity.padrao,
-    );
+  test('builds yearly interval for the full visible year', () {
     final interval = buildAgendaInterval(
+      mode: AgendaViewMode.year,
       anchorDate: DateTime(2026, 6, 24, 14, 30),
-      layout: layout,
     );
 
-    expect(interval.dayCount, 5);
+    expect(interval.mode, AgendaViewMode.year);
+    expect(interval.anchorDate, DateTime(2026));
+    expect(interval.visibleMonths, hasLength(12));
+    expect(interval.visibleMonths.first, DateTime(2026, 1));
+    expect(interval.visibleMonths.last, DateTime(2026, 12));
+    expect(interval.startAt, DateTime(2026));
+    expect(interval.endAt, DateTime(2027));
+  });
+
+  test('builds monthly interval with full week grid bounds', () {
+    final interval = buildAgendaInterval(
+      mode: AgendaViewMode.month,
+      anchorDate: DateTime(2026, 6, 24, 9),
+    );
+
+    expect(interval.mode, AgendaViewMode.month);
+    expect(interval.anchorDate, DateTime(2026, 6));
+    expect(interval.startAt, DateTime(2026, 6, 1));
+    expect(interval.endAt, DateTime(2026, 7, 1));
+    expect(interval.visibleDays.first, DateTime(2026, 6, 1));
+    expect(interval.visibleDays.last, DateTime(2026, 7, 5));
+    expect(interval.dayCount, 35);
+  });
+
+  test('builds daily interval for one day only', () {
+    final interval = buildAgendaInterval(
+      mode: AgendaViewMode.day,
+      anchorDate: DateTime(2026, 6, 24, 18, 45),
+    );
+
+    expect(interval.mode, AgendaViewMode.day);
     expect(interval.anchorDate, DateTime(2026, 6, 24));
-    expect(interval.visibleDays, <DateTime>[
-      DateTime(2026, 6, 24),
-      DateTime(2026, 6, 25),
-      DateTime(2026, 6, 26),
-      DateTime(2026, 6, 27),
-      DateTime(2026, 6, 28),
-    ]);
+    expect(interval.visibleDays, <DateTime>[DateTime(2026, 6, 24)]);
     expect(interval.startAt, DateTime(2026, 6, 24));
-    expect(interval.endAt, DateTime(2026, 6, 29));
+    expect(interval.endAt, DateTime(2026, 6, 25));
   });
 
-  test('moves forward backward and supports all slot boundaries', () {
-    final layout = buildAgendaViewportLayout(
-      viewportWidth: 660,
-      density: AgendaDensity.padrao,
-    );
-    final interval = buildAgendaInterval(
-      anchorDate: DateTime(2026, 6, 24),
-      layout: layout,
-    );
-
-    expect(nextAgendaInterval(interval).anchorDate, DateTime(2026, 6, 27));
-    expect(previousAgendaInterval(interval).anchorDate, DateTime(2026, 6, 21));
-
-    final slots = agendaTimeSlots();
-    expect(slots.first.hour, agendaStartHour);
-    expect(slots.first.minute, 0);
-    expect(slots.last.hour, 17);
-    expect(slots.last.minute, 30);
-    expect(slots, hasLength(20));
-  });
-
-  test('calculates more visible days in compact density than detailed', () {
-    final compact = buildAgendaViewportLayout(
-      viewportWidth: 980,
-      density: AgendaDensity.compacta,
-    );
-    final standard = buildAgendaViewportLayout(
-      viewportWidth: 980,
-      density: AgendaDensity.padrao,
-    );
-    final detailed = buildAgendaViewportLayout(
-      viewportWidth: 980,
-      density: AgendaDensity.detalhada,
-    );
-
-    expect(compact.dayCount, greaterThan(standard.dayCount));
-    expect(standard.dayCount, greaterThan(detailed.dayCount));
-  });
-
-  test('clamps visible day count to supported range', () {
+  test('normalizes anchor dates according to current mode', () {
+    expect(normalizeAgendaYear(DateTime(2026, 6, 24, 10)), DateTime(2026));
     expect(
-      calculateAgendaVisibleDayCount(
-        viewportWidth: 240,
-        density: AgendaDensity.detalhada,
-      ),
-      1,
+      normalizeAgendaMonth(DateTime(2026, 6, 24, 10)),
+      DateTime(2026, 6),
     );
     expect(
-      calculateAgendaVisibleDayCount(
-        viewportWidth: 5000,
-        density: AgendaDensity.compacta,
-      ),
-      14,
+      normalizeAgendaDate(DateTime(2026, 6, 24, 10, 30)),
+      DateTime(2026, 6, 24),
     );
   });
 
-  test('calculates visible months and monthly interval correctly', () {
-    final layout = buildAgendaViewportLayout(
-      viewportWidth: 980,
-      density: AgendaDensity.meses,
+  test('shifts focus preserving mode semantics', () {
+    expect(
+      shiftAgendaFocus(
+        value: DateTime(2026, 6, 24),
+        mode: AgendaViewMode.day,
+        offset: 1,
+      ),
+      DateTime(2026, 6, 25),
     );
-    final interval = buildAgendaInterval(
-      anchorDate: DateTime(2026, 6, 24),
-      layout: layout,
+    expect(
+      shiftAgendaFocus(
+        value: DateTime(2026, 1, 31),
+        mode: AgendaViewMode.month,
+        offset: 1,
+      ),
+      DateTime(2026, 2, 28),
     );
-
-    expect(layout.monthCount, greaterThanOrEqualTo(4));
-    expect(interval.isMonthly, isTrue);
-    expect(interval.visibleMonths.first, DateTime(2026, 6));
-    expect(interval.visibleMonths.length, layout.monthCount);
-    expect(interval.startAt, DateTime(2026, 6));
-    expect(interval.endAt, DateTime(2026, 6 + layout.monthCount));
+    expect(
+      shiftAgendaFocus(
+        value: DateTime(2024, 2, 29),
+        mode: AgendaViewMode.year,
+        offset: 1,
+      ),
+      DateTime(2025, 2, 28),
+    );
   });
 }

@@ -4,6 +4,10 @@ import 'package:openapi/openapi.dart';
 
 import '../../../app/session/app_session_controller.dart';
 import '../models/clinical_evolution.dart';
+import '../models/continuous_medication.dart';
+import '../models/medical_history.dart';
+import 'continuous_medications_api.dart';
+import 'medical_histories_api.dart';
 import 'patient_consultations_api.dart';
 
 enum PatientConsultationViewMode { reading, creating, editing }
@@ -12,16 +16,26 @@ class PatientConsultationsController extends ChangeNotifier {
   PatientConsultationsController({
     required AppSessionController sessionController,
     PatientConsultationsApi? api,
+    MedicalHistoriesApi? medicalHistoriesApi,
+    ContinuousMedicationsApi? continuousMedicationsApi,
   }) : _sessionController = sessionController,
        _api =
            api ??
-           DioPatientConsultationsApi(sessionController: sessionController);
+           DioPatientConsultationsApi(sessionController: sessionController),
+       _medicalHistoriesApi =
+           medicalHistoriesApi ??
+           DioMedicalHistoriesApi(sessionController: sessionController),
+       _continuousMedicationsApi =
+           continuousMedicationsApi ??
+           DioContinuousMedicationsApi(sessionController: sessionController);
 
   static const int pageSize = 20;
   static const int maxComparisons = 3;
 
   final AppSessionController _sessionController;
   final PatientConsultationsApi _api;
+  final MedicalHistoriesApi _medicalHistoriesApi;
+  final ContinuousMedicationsApi _continuousMedicationsApi;
 
   AppSessionController get sessionController => _sessionController;
 
@@ -34,6 +48,7 @@ class PatientConsultationsController extends ChangeNotifier {
   bool _isLoadingMore = false;
   bool _isDetailLoading = false;
   bool _isLinkedEvolutionsLoading = false;
+  bool _isSnapshotsLoading = false;
   bool _isSubmitting = false;
   bool _hasMore = true;
   int _page = 1;
@@ -43,6 +58,13 @@ class PatientConsultationsController extends ChangeNotifier {
   String? _submitError;
   String? _feedbackMessage;
   String? _highlightedConsultationId;
+  MedicalHistory? _activeMedicalHistory;
+  List<MedicalHistory> _historyItems = const <MedicalHistory>[];
+  List<ContinuousMedication> _loadedContinuousMedications =
+      const <ContinuousMedication>[];
+  List<ContinuousMedicationDraft> _continuousMedicationDrafts =
+      const <ContinuousMedicationDraft>[];
+  int _medicationSnapshotVersion = 0;
 
   DateTime? consultationDate;
   String diagnosis = '';
@@ -50,6 +72,7 @@ class PatientConsultationsController extends ChangeNotifier {
   String chiefComplaint = '';
   String physicalExam = '';
   String conduct = '';
+  String antecedents = '';
 
   List<ConsultationResponse> get items => List.unmodifiable(_items);
   List<ClinicalEvolution> get linkedEvolutions =>
@@ -70,6 +93,7 @@ class PatientConsultationsController extends ChangeNotifier {
   bool get isLoadingMore => _isLoadingMore;
   bool get isDetailLoading => _isDetailLoading;
   bool get isLinkedEvolutionsLoading => _isLinkedEvolutionsLoading;
+  bool get isSnapshotsLoading => _isSnapshotsLoading;
   bool get isSubmitting => _isSubmitting;
   bool get hasMore => _hasMore;
   String? get listError => _listError;
@@ -77,9 +101,15 @@ class PatientConsultationsController extends ChangeNotifier {
   String? get submitError => _submitError;
   String? get feedbackMessage => _feedbackMessage;
   String? get highlightedConsultationId => _highlightedConsultationId;
+  List<MedicalHistory> get historyItems => List.unmodifiable(_historyItems);
+  MedicalHistory? get activeMedicalHistory => _activeMedicalHistory;
+  List<ContinuousMedicationDraft> get continuousMedicationDrafts =>
+      List.unmodifiable(_continuousMedicationDrafts);
+  int get medicationSnapshotVersion => _medicationSnapshotVersion;
 
   bool isSelectedForComparison(String consultationId) =>
       _comparisonIds.contains(consultationId);
+
   bool get isDirty {
     switch (_mode) {
       case PatientConsultationViewMode.creating:
@@ -88,7 +118,8 @@ class PatientConsultationsController extends ChangeNotifier {
             notes.trim().isNotEmpty ||
             chiefComplaint.trim().isNotEmpty ||
             physicalExam.trim().isNotEmpty ||
-            conduct.trim().isNotEmpty;
+            conduct.trim().isNotEmpty ||
+            antecedents.trim().isNotEmpty;
       case PatientConsultationViewMode.editing:
         final active = _activeConsultation;
         if (active == null) {
@@ -100,7 +131,8 @@ class PatientConsultationsController extends ChangeNotifier {
             notes.trim() != (active.notes ?? '').trim() ||
             chiefComplaint.trim() != (active.chiefComplaint ?? '').trim() ||
             physicalExam.trim() != (active.physicalExam ?? '').trim() ||
-            conduct.trim() != (active.conduct ?? '').trim();
+            conduct.trim() != (active.conduct ?? '').trim() ||
+            antecedents.trim() != (_activeMedicalHistory?.body ?? '').trim();
       case PatientConsultationViewMode.reading:
         return false;
     }
@@ -136,6 +168,7 @@ class PatientConsultationsController extends ChangeNotifier {
     _isLoadingMore = false;
     _isDetailLoading = false;
     _isLinkedEvolutionsLoading = false;
+    _isSnapshotsLoading = false;
     _isSubmitting = false;
     _hasMore = true;
     _page = 1;
@@ -144,12 +177,17 @@ class PatientConsultationsController extends ChangeNotifier {
     _submitError = null;
     _feedbackMessage = null;
     _highlightedConsultationId = null;
+    _activeMedicalHistory = null;
+    _historyItems = const <MedicalHistory>[];
+    _loadedContinuousMedications = const <ContinuousMedication>[];
+    _setMedicationSnapshotDrafts(const <ContinuousMedicationDraft>[]);
     consultationDate = null;
     diagnosis = '';
     notes = '';
     chiefComplaint = '';
     physicalExam = '';
     conduct = '';
+    antecedents = '';
     notifyListeners();
   }
 
@@ -199,6 +237,7 @@ class PatientConsultationsController extends ChangeNotifier {
       _activeConsultation = detail;
       _mode = PatientConsultationViewMode.reading;
       _applyForm(detail);
+      await _loadConsultationSnapshots(consultationId);
       await _loadLinkedEvolutions(consultationId);
     } on DioException catch (error) {
       await _handleDetailError(error, consultationId: consultationId);
@@ -231,12 +270,17 @@ class PatientConsultationsController extends ChangeNotifier {
     _detailError = null;
     _feedbackMessage = null;
     _linkedEvolutions = const <ClinicalEvolution>[];
+    _activeMedicalHistory = null;
+    _historyItems = const <MedicalHistory>[];
+    _loadedContinuousMedications = const <ContinuousMedication>[];
     consultationDate = DateTime.now().toLocal();
     diagnosis = '';
     notes = '';
     chiefComplaint = '';
     physicalExam = '';
     conduct = '';
+    antecedents = '';
+    _setMedicationSnapshotDrafts(const <ContinuousMedicationDraft>[]);
     notifyListeners();
   }
 
@@ -250,6 +294,7 @@ class PatientConsultationsController extends ChangeNotifier {
     _detailError = null;
     _feedbackMessage = null;
     _applyForm(active);
+    _applySnapshotDrafts();
     notifyListeners();
   }
 
@@ -259,6 +304,7 @@ class PatientConsultationsController extends ChangeNotifier {
     if (_activeConsultation != null) {
       _mode = PatientConsultationViewMode.reading;
       _applyForm(_activeConsultation!);
+      _applySnapshotDrafts();
     } else {
       _mode = PatientConsultationViewMode.reading;
       consultationDate = null;
@@ -266,39 +312,114 @@ class PatientConsultationsController extends ChangeNotifier {
       chiefComplaint = '';
       physicalExam = '';
       conduct = '';
+      antecedents = '';
       _linkedEvolutions = const <ClinicalEvolution>[];
+      _setMedicationSnapshotDrafts(const <ContinuousMedicationDraft>[]);
     }
     notifyListeners();
   }
 
-  void updateConsultationDate(DateTime? value) {
+  void updateConsultationDate(DateTime? value, {bool notify = true}) {
     consultationDate = value;
-    notifyListeners();
+    if (notify) {
+      notifyListeners();
+    }
   }
 
-  void updateChiefComplaint(String value) {
+  void updateChiefComplaint(String value, {bool notify = true}) {
     chiefComplaint = value;
-    notifyListeners();
+    if (notify) {
+      notifyListeners();
+    }
   }
 
-  void updateDiagnosis(String value) {
+  void updateDiagnosis(String value, {bool notify = true}) {
     diagnosis = value;
-    notifyListeners();
+    if (notify) {
+      notifyListeners();
+    }
   }
 
-  void updateNotes(String value) {
+  void updateNotes(String value, {bool notify = true}) {
     notes = value;
-    notifyListeners();
+    if (notify) {
+      notifyListeners();
+    }
   }
 
-  void updatePhysicalExam(String value) {
+  void updatePhysicalExam(String value, {bool notify = true}) {
     physicalExam = value;
-    notifyListeners();
+    if (notify) {
+      notifyListeners();
+    }
   }
 
-  void updateConduct(String value) {
+  void updateConduct(String value, {bool notify = true}) {
     conduct = value;
-    notifyListeners();
+    if (notify) {
+      notifyListeners();
+    }
+  }
+
+  void updateAntecedents(String value, {bool notify = true}) {
+    antecedents = value;
+    if (notify) {
+      notifyListeners();
+    }
+  }
+
+  void setMedicationDrafts(
+    List<ContinuousMedicationDraft> drafts, {
+    bool notify = true,
+  }) {
+    _continuousMedicationDrafts = List<ContinuousMedicationDraft>.unmodifiable(
+      drafts,
+    );
+    if (notify) {
+      notifyListeners();
+    }
+  }
+
+  void addMedicationDraft() {
+    setMedicationDrafts(<ContinuousMedicationDraft>[
+      ..._continuousMedicationDrafts,
+      ContinuousMedicationDraft(
+        draftKey: 'draft-${_continuousMedicationDrafts.length}',
+        name: '',
+        active: true,
+      ),
+    ]);
+  }
+
+  void updateMedicationDraft(
+    int index, {
+    String? name,
+    String? dosage,
+    String? notes,
+    bool? active,
+  }) {
+    if (index < 0 || index >= _continuousMedicationDrafts.length) {
+      return;
+    }
+    final updated = _continuousMedicationDrafts[index].copyWith(
+      name: name,
+      dosage: dosage,
+      notes: notes,
+      active: active,
+    );
+    final next = [..._continuousMedicationDrafts];
+    next[index] = updated;
+    setMedicationDrafts(next);
+  }
+
+  void removeMedicationDraft(int index) {
+    if (index < 0 || index >= _continuousMedicationDrafts.length) {
+      return;
+    }
+    setMedicationDrafts([
+      for (var i = 0; i < _continuousMedicationDrafts.length; i++)
+        if (i != index) _continuousMedicationDrafts[i],
+    ]);
   }
 
   void clearFeedbackMessage() {
@@ -317,19 +438,33 @@ class PatientConsultationsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  String? validateForm() {
+  String? validateForm({List<ContinuousMedicationDraft>? medicationDrafts}) {
     final value = consultationDate;
     if (value != null && value.year < 1900) {
       return 'Informe uma data válida para a consulta.';
     }
+    for (final item in medicationDrafts ?? _continuousMedicationDrafts) {
+      if (!item.isMeaningful) {
+        continue;
+      }
+      if (item.name.trim().isEmpty) {
+        return 'Preencha o nome da medicação de uso contínuo.';
+      }
+    }
     return null;
   }
 
-  Future<bool> submit() async {
+  Future<bool> submit({
+    List<ContinuousMedicationDraft>? medicationDrafts,
+  }) async {
     if (_isSubmitting) {
       return false;
     }
-    final validationError = validateForm();
+    final effectiveMedicationDrafts =
+        medicationDrafts ?? _continuousMedicationDrafts;
+    final validationError = validateForm(
+      medicationDrafts: effectiveMedicationDrafts,
+    );
     if (validationError != null) {
       _submitError = validationError;
       notifyListeners();
@@ -342,14 +477,24 @@ class PatientConsultationsController extends ChangeNotifier {
     notifyListeners();
     try {
       final wasCreating = _mode == PatientConsultationViewMode.creating;
-      final payload = ConsultationCreateRequest(
-        (b) => b
-          ..consultationDate = consultationDate?.toDate()
-          ..diagnosis = _normalizeNullable(diagnosis)
-          ..notes = _normalizeNullable(notes)
-          ..chiefComplaint = _normalizeNullable(chiefComplaint)
-          ..physicalExam = _normalizeNullable(physicalExam)
-          ..conduct = _normalizeNullable(conduct),
+      final payload = ConsultationUpsertPayload(
+        consultationDate: consultationDate?.toDate(),
+        diagnosis: _normalizeNullable(diagnosis),
+        notes: _normalizeNullable(notes),
+        chiefComplaint: _normalizeNullable(chiefComplaint),
+        physicalExam: _normalizeNullable(physicalExam),
+        conduct: _normalizeNullable(conduct),
+        medicalHistoryBody: antecedents.trim(),
+        continuousMedications:
+            _meaningfulMedicationDrafts(effectiveMedicationDrafts).map((item) {
+              return ConsultationMedicationPayload(
+                id: item.id,
+                name: item.name.trim(),
+                dosage: item.dosage,
+                notes: item.notes,
+                active: item.active,
+              );
+            }).toList(),
       );
       final saved = switch (_mode) {
         PatientConsultationViewMode.creating => await _api.createConsultation(
@@ -365,8 +510,10 @@ class PatientConsultationsController extends ChangeNotifier {
       if (saved == null) {
         return false;
       }
+
       _upsertItem(saved);
       _activeConsultation = saved;
+      await _loadConsultationSnapshots(saved.id);
       _mode = PatientConsultationViewMode.reading;
       _applyForm(saved);
       await _loadLinkedEvolutions(saved.id);
@@ -386,6 +533,9 @@ class PatientConsultationsController extends ChangeNotifier {
           fallback: 'Falha ao salvar consulta.',
         );
       }
+      return false;
+    } catch (error) {
+      _submitError = error.toString();
       return false;
     } finally {
       _isSubmitting = false;
@@ -435,6 +585,40 @@ class PatientConsultationsController extends ChangeNotifier {
     }
   }
 
+  Future<void> _loadConsultationSnapshots(String consultationId) async {
+    final patientId = _requirePatientId();
+    _isSnapshotsLoading = true;
+    _submitError = null;
+    notifyListeners();
+    try {
+      final histories = await _medicalHistoriesApi.listHistories(
+        patientId: patientId,
+        consultationId: consultationId,
+      );
+      final medications = await _continuousMedicationsApi.listMedications(
+        patientId: patientId,
+        consultationId: consultationId,
+      );
+      _historyItems = histories;
+      _activeMedicalHistory = _pickLatestHistory(histories);
+      _loadedContinuousMedications = _sortMedications(medications);
+      _applySnapshotDrafts();
+    } on DioException catch (error) {
+      _historyItems = const <MedicalHistory>[];
+      _activeMedicalHistory = null;
+      _loadedContinuousMedications = const <ContinuousMedication>[];
+      antecedents = '';
+      _setMedicationSnapshotDrafts(const <ContinuousMedicationDraft>[]);
+      _submitError = _errorMessage(
+        error,
+        fallback: 'Falha ao carregar antecedentes e medicações da consulta.',
+      );
+    } finally {
+      _isSnapshotsLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> _handleDetailError(
     DioException error, {
     String? consultationId,
@@ -449,6 +633,10 @@ class PatientConsultationsController extends ChangeNotifier {
         if (_activeConsultation?.id == consultationId) {
           _activeConsultation = null;
           _linkedEvolutions = const <ClinicalEvolution>[];
+          _activeMedicalHistory = null;
+          _historyItems = const <MedicalHistory>[];
+          _loadedContinuousMedications = const <ContinuousMedication>[];
+          _setMedicationSnapshotDrafts(const <ContinuousMedicationDraft>[]);
         }
       }
       _detailError =
@@ -475,6 +663,22 @@ class PatientConsultationsController extends ChangeNotifier {
     conduct = consultation.conduct ?? '';
   }
 
+  void _applySnapshotDrafts() {
+    antecedents = _activeMedicalHistory?.body ?? '';
+    _setMedicationSnapshotDrafts(
+      _loadedContinuousMedications
+          .map(ContinuousMedicationDraft.fromMedication)
+          .toList(),
+    );
+  }
+
+  void _setMedicationSnapshotDrafts(List<ContinuousMedicationDraft> drafts) {
+    _continuousMedicationDrafts = List<ContinuousMedicationDraft>.unmodifiable(
+      drafts,
+    );
+    _medicationSnapshotVersion++;
+  }
+
   Future<bool> copyLatest() async {
     if (_isSubmitting) {
       return false;
@@ -493,6 +697,7 @@ class PatientConsultationsController extends ChangeNotifier {
       _applyForm(saved);
       _linkedEvolutions = const <ClinicalEvolution>[];
       _highlightedConsultationId = saved.id;
+      await _loadConsultationSnapshots(saved.id);
       _feedbackMessage = 'Consulta copiada da anterior.';
       return true;
     } on DioException catch (error) {
@@ -520,58 +725,103 @@ class PatientConsultationsController extends ChangeNotifier {
     _comparisonIds = _comparisonIds.where(validIds.contains).toList();
   }
 
-  List<ConsultationResponse> _sortConsultations(
-    List<ConsultationResponse> items,
-  ) {
-    final sorted = items.toList();
-    sorted.sort((a, b) {
-      final dateCompare = _sortValue(b).compareTo(_sortValue(a));
-      if (dateCompare != 0) {
-        return dateCompare;
-      }
-      return b.id.compareTo(a.id);
-    });
-    return sorted;
-  }
-
-  DateTime _sortValue(ConsultationResponse item) {
-    return item.consultationDate?.toDateTime() ??
-        item.createdAt ??
-        DateTime(1900);
-  }
-
   String _requirePatientId() {
-    final patientId = _patientId ?? _sessionController.selectedPatient?.id;
+    final patientId = _patientId;
     if (patientId == null || patientId.isEmpty) {
-      throw StateError('Paciente não selecionado para carregar consultas.');
+      throw StateError('Paciente não selecionado.');
     }
     return patientId;
   }
 
-  String? _normalizeNullable(String value) {
-    final normalized = value.trim();
-    return normalized.isEmpty ? null : normalized;
+  String? _normalizeNullable(String? value) {
+    final normalized = value?.trim();
+    if (normalized == null || normalized.isEmpty) {
+      return null;
+    }
+    return normalized;
   }
 
   String _errorMessage(DioException error, {required String fallback}) {
-    final statusCode = error.response?.statusCode;
-    final data = error.response?.data;
-    final detail = switch (data) {
-      Map<dynamic, dynamic>() when data['detail'] != null =>
-        data['detail'].toString(),
-      _ when error.message != null && error.message!.trim().isNotEmpty =>
-        error.message!.trim(),
-      _ => fallback,
-    };
-    if (statusCode == null) {
-      return detail;
-    }
-    if (statusCode == 422) {
+    if (error.response?.statusCode == 422) {
       return 'Não foi possível salvar. Revise os dados informados.';
     }
-    if (statusCode == 404) {
-      return 'O recurso solicitado não foi encontrado.';
+    final data = error.response?.data;
+    final statusCode = error.response?.statusCode;
+    final message = switch (data) {
+      Map<dynamic, dynamic>() when data['detail'] != null =>
+        data['detail'].toString(),
+      _ when error.message != null && error.message!.isNotEmpty =>
+        error.message!,
+      _ => fallback,
+    };
+    return statusCode == null ? message : 'Erro $statusCode: $message';
+  }
+
+  List<ConsultationResponse> _sortConsultations(
+    List<ConsultationResponse> items,
+  ) {
+    final sorted = [...items];
+    sorted.sort((a, b) {
+      final dateA = a.consultationDate?.toDateTime();
+      final dateB = b.consultationDate?.toDateTime();
+      final dateCompare = (dateB ?? DateTime.fromMillisecondsSinceEpoch(0))
+          .compareTo(dateA ?? DateTime.fromMillisecondsSinceEpoch(0));
+      if (dateCompare != 0) {
+        return dateCompare;
+      }
+      return (b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0)).compareTo(
+        a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0),
+      );
+    });
+    return sorted;
+  }
+
+  MedicalHistory? _pickLatestHistory(List<MedicalHistory> items) {
+    if (items.isEmpty) {
+      return null;
     }
-    return 'Erro $statusCode: $detail';
+    final sorted = [...items];
+    sorted.sort((a, b) {
+      return (b.updatedAt ??
+              b.createdAt ??
+              DateTime.fromMillisecondsSinceEpoch(0))
+          .compareTo(
+            a.updatedAt ??
+                a.createdAt ??
+                DateTime.fromMillisecondsSinceEpoch(0),
+          );
+    });
+    return sorted.first;
+  }
+
+  List<ContinuousMedication> _sortMedications(
+    List<ContinuousMedication> items,
+  ) {
+    final sorted = [...items];
+    sorted.sort((a, b) {
+      if (a.isActive != b.isActive) {
+        return a.isActive ? -1 : 1;
+      }
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return sorted;
+  }
+
+  List<ContinuousMedicationDraft> _meaningfulMedicationDrafts(
+    List<ContinuousMedicationDraft> items,
+  ) {
+    return items
+        .where((item) => item.isMeaningful)
+        .map(
+          (item) => ContinuousMedicationDraft(
+            draftKey: item.draftKey,
+            id: item.id,
+            name: item.name.trim(),
+            dosage: _normalizeNullable(item.dosage),
+            notes: _normalizeNullable(item.notes),
+            active: item.active,
+          ),
+        )
+        .toList();
   }
 }

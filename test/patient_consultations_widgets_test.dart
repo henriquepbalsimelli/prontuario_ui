@@ -8,6 +8,7 @@ import 'package:prontuario_ui/app/session/app_session_controller.dart';
 import 'package:prontuario_ui/app/session/patient_context.dart';
 import 'package:prontuario_ui/features/prontuario/controllers/patient_consultations_controller.dart';
 import 'package:prontuario_ui/features/prontuario/models/clinical_evolution.dart';
+import 'package:prontuario_ui/features/prontuario/models/continuous_medication.dart';
 import 'package:prontuario_ui/features/prontuario/sections/patient_consultations_section.dart';
 
 void main() {
@@ -97,6 +98,8 @@ void main() {
     await tester.pump();
     expect(find.text('Diagnóstico'), findsOneWidget);
     expect(find.text('Observações da consulta/agendamento'), findsOneWidget);
+    expect(find.text('Antecedentes da consulta'), findsOneWidget);
+    expect(find.text('Medicações de uso contínuo'), findsOneWidget);
     expect(find.text('Detalhe da consulta'), findsOneWidget);
     expect(find.text('Comparação de consultas'), findsOneWidget);
     expect(find.text('Consultas'), findsOneWidget);
@@ -387,23 +390,30 @@ class _StubPatientConsultationsController
   List<ClinicalEvolution> _linkedEvolutions = const <ClinicalEvolution>[];
   ConsultationResponse? _activeConsultation;
   List<ConsultationResponse> _comparisonItems = const <ConsultationResponse>[];
+  List<ContinuousMedicationDraft> _continuousMedicationDrafts =
+      const <ContinuousMedicationDraft>[];
   bool _isListLoading = false;
   String? _listError;
-
+  String _antecedents = '';
   void setState({
     List<ConsultationResponse>? items,
     List<ClinicalEvolution>? linkedEvolutions,
     ConsultationResponse? activeConsultation,
     List<ConsultationResponse>? comparisonItems,
+    List<ContinuousMedicationDraft>? continuousMedicationDrafts,
     bool? isListLoading,
     String? listError,
+    String? antecedents,
   }) {
     _items = items ?? _items;
     _linkedEvolutions = linkedEvolutions ?? _linkedEvolutions;
     _activeConsultation = activeConsultation ?? _activeConsultation;
     _comparisonItems = comparisonItems ?? _comparisonItems;
+    _continuousMedicationDrafts =
+        continuousMedicationDrafts ?? _continuousMedicationDrafts;
     _isListLoading = isListLoading ?? _isListLoading;
     _listError = listError;
+    _antecedents = antecedents ?? _antecedents;
     notifyListeners();
   }
 
@@ -424,6 +434,13 @@ class _StubPatientConsultationsController
 
   @override
   String? get listError => _listError;
+
+  @override
+  String get antecedents => _antecedents;
+
+  @override
+  List<ContinuousMedicationDraft> get continuousMedicationDrafts =>
+      _continuousMedicationDrafts;
 
   @override
   Future<void> initializeForPatient(String patientId) async {}

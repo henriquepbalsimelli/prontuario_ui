@@ -38,87 +38,92 @@ void main() {
     sessionController.dispose();
   });
 
-  test('loads agenda by interval and refreshes when density changes', () async {
-    api.listResult = <AgendaConsultation>[
-      _consultation(
-        id: 'a-1',
-        startAt: DateTime(2026, 6, 24, 9),
-        endAt: DateTime(2026, 6, 24, 9, 30),
-      ),
-    ];
-
+  test('agenda opens in year mode and loads year interval by default', () async {
     await controller.initialize();
 
-    expect(controller.items, hasLength(1));
-    expect(api.requests.single.$1, DateTime(2026, 6, 24));
-    expect(api.requests.single.$2, DateTime(2026, 6, 29));
-
-    await controller.updateDensity(AgendaDensity.detalhada);
-
-    expect(controller.interval.dayCount, lessThan(5));
-    expect(api.requests.last.$1, DateTime(2026, 6, 24));
-    expect(
-      api.requests.last.$2,
-      controller.interval.anchorDate.add(
-        Duration(days: controller.interval.dayCount),
-      ),
-    );
+    expect(controller.viewMode, AgendaViewMode.year);
+    expect(controller.interval.startAt, DateTime(2026));
+    expect(controller.interval.endAt, DateTime(2027));
+    expect(api.requests.single.$1, DateTime(2026));
+    expect(api.requests.single.$2, DateTime(2027));
   });
 
-  test(
-    'preserves anchor date and selected consultation when density changes',
-    () async {
-      api.listResult = <AgendaConsultation>[
-        _consultation(
-          id: 'a-1',
-          startAt: DateTime(2026, 6, 24, 9),
-          endAt: DateTime(2026, 6, 24, 9, 30),
-        ),
-      ];
-
-      await controller.initialize();
-      controller.selectConsultation(controller.items.single);
-
-      final anchorDate = controller.interval.anchorDate;
-      await controller.updateDensity(AgendaDensity.compacta);
-
-      expect(controller.interval.anchorDate, anchorDate);
-      expect(controller.activeConsultation?.id, 'a-1');
-    },
-  );
-
-  test('previous and next use visible window from current density', () async {
+  test('supports hierarchy transitions year month day month year', () async {
     await controller.initialize();
-    await controller.updateDensity(AgendaDensity.detalhada);
 
-    final visibleDayCount = controller.interval.dayCount;
-    final start = controller.interval.anchorDate;
+    await controller.openMonth(DateTime(2026, 6, 24));
+    expect(controller.viewMode, AgendaViewMode.month);
+    expect(controller.anchorDate, DateTime(2026, 6));
 
-    await controller.nextInterval();
-    expect(
-      controller.interval.anchorDate,
-      start.add(Duration(days: visibleDayCount)),
-    );
+    await controller.openDay(DateTime(2026, 6, 24));
+    expect(controller.viewMode, AgendaViewMode.day);
+    expect(controller.anchorDate, DateTime(2026, 6, 24));
 
-    await controller.previousInterval();
-    expect(controller.interval.anchorDate, start);
+    await controller.zoomOut();
+    expect(controller.viewMode, AgendaViewMode.month);
+    expect(controller.anchorDate, DateTime(2026, 6));
+
+    await controller.zoomOut();
+    expect(controller.viewMode, AgendaViewMode.year);
+    expect(controller.anchorDate, DateTime(2026));
   });
 
-  test('navigates by visible months when monthly view is active', () async {
+  test('zoom in follows year to month to day', () async {
     await controller.initialize();
-    await controller.updateDensity(AgendaDensity.meses);
 
-    final visibleMonthCount = controller.interval.monthCount;
-    final start = controller.interval.anchorDate;
+    await controller.zoomIn();
+    expect(controller.viewMode, AgendaViewMode.month);
+    expect(controller.focusedDate, DateTime(2026, 6, 24));
+
+    await controller.zoomIn();
+    expect(controller.viewMode, AgendaViewMode.day);
+    expect(controller.focusedDate, DateTime(2026, 6, 24));
+  });
+
+  test('go to today keeps current hierarchy level', () async {
+    await controller.initialize();
+    await controller.openMonth(DateTime(2026, 6, 24));
+    await controller.goToToday();
+
+    final today = normalizeAgendaDate(DateTime.now());
+    expect(controller.viewMode, AgendaViewMode.month);
+    expect(controller.focusedDate, today);
+    expect(controller.anchorDate, DateTime(today.year, today.month));
+
+    await controller.openDay(DateTime(2026, 6, 24));
+    await controller.goToToday();
+    expect(controller.viewMode, AgendaViewMode.day);
+    expect(controller.anchorDate, today);
+  });
+
+  test('previous and next respect current mode semantics', () async {
+    await controller.initialize();
 
     await controller.nextInterval();
-    expect(
-      controller.interval.anchorDate,
-      DateTime(start.year, start.month + visibleMonthCount),
-    );
+    expect(controller.anchorDate, DateTime(2027));
 
     await controller.previousInterval();
-    expect(controller.interval.anchorDate, start);
+    expect(controller.anchorDate, DateTime(2026));
+
+    await controller.openMonth(DateTime(2026, 6, 24));
+    await controller.nextInterval();
+    expect(controller.anchorDate, DateTime(2026, 7));
+
+    await controller.openDay(DateTime(2026, 6, 24));
+    await controller.previousInterval();
+    expect(controller.anchorDate, DateTime(2026, 6, 23));
+  });
+
+  test('preserves focused date across zoom transitions', () async {
+    await controller.initialize();
+    await controller.openMonth(DateTime(2026, 6, 24));
+    expect(controller.focusedDate, DateTime(2026, 6, 24));
+
+    await controller.zoomIn();
+    expect(controller.focusedDate, DateTime(2026, 6, 24));
+
+    await controller.zoomOut();
+    expect(controller.focusedDate, DateTime(2026, 6, 24));
   });
 
   test('requires patient before submitting a new appointment', () async {
@@ -178,40 +183,37 @@ void main() {
     expect(api.lastCreatePayload?.toJson()['notes'], 'Levar exames');
   });
 
-  test(
-    'updates active consultation status and opens patient context',
-    () async {
-      api.listResult = <AgendaConsultation>[
-        _consultation(
-          id: 'a-1',
-          patientId: 'patient-9',
-          patientName: 'Paula',
-          startAt: DateTime(2026, 6, 24, 11),
-          endAt: DateTime(2026, 6, 24, 11, 30),
-        ),
-      ];
-      api.updatedConsultation = _consultation(
+  test('updates active consultation status and opens patient context', () async {
+    api.listResult = <AgendaConsultation>[
+      _consultation(
         id: 'a-1',
         patientId: 'patient-9',
         patientName: 'Paula',
         startAt: DateTime(2026, 6, 24, 11),
         endAt: DateTime(2026, 6, 24, 11, 30),
-        status: AgendaConsultationStatus.cancelled,
-      );
+      ),
+    ];
+    api.updatedConsultation = _consultation(
+      id: 'a-1',
+      patientId: 'patient-9',
+      patientName: 'Paula',
+      startAt: DateTime(2026, 6, 24, 11),
+      endAt: DateTime(2026, 6, 24, 11, 30),
+      status: AgendaConsultationStatus.cancelled,
+    );
 
-      await controller.initialize();
-      controller.selectConsultation(controller.items.single);
-      await controller.markCancelled();
-      await controller.openPatientConsultation();
+    await controller.initialize();
+    controller.selectConsultation(controller.items.single);
+    await controller.markCancelled();
+    await controller.openPatientConsultation();
 
-      expect(
-        controller.activeConsultation?.status,
-        AgendaConsultationStatus.cancelled,
-      );
-      expect(sessionController.selectedPatient?.id, 'patient-9');
-      expect(sessionController.selectedPatient?.name, 'Paula');
-    },
-  );
+    expect(
+      controller.activeConsultation?.status,
+      AgendaConsultationStatus.cancelled,
+    );
+    expect(sessionController.selectedPatient?.id, 'patient-9');
+    expect(sessionController.selectedPatient?.name, 'Paula');
+  });
 }
 
 class _FakeSessionController extends AppSessionController {

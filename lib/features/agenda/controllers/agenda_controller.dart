@@ -1,6 +1,5 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../app/session/app_session_controller.dart';
 import '../../../app/session/patient_context.dart';
@@ -15,28 +14,30 @@ class AgendaController extends ChangeNotifier {
     required AppSessionController sessionController,
     AgendaApi? api,
     DateTime? initialDate,
-    AgendaDensity initialDensity = AgendaDensity.padrao,
+    AgendaViewMode initialViewMode = AgendaViewMode.year,
     double initialViewportWidth = agendaDefaultViewportWidth,
   }) : _sessionController = sessionController,
        _api = api ?? DioAgendaApi(sessionController: sessionController),
-       _density = initialDensity,
-       _viewportWidth = initialViewportWidth,
-       _interval = buildAgendaInterval(
-         anchorDate: initialDate ?? DateTime.now(),
-         layout: buildAgendaViewportLayout(
-           viewportWidth: initialViewportWidth,
-           density: initialDensity,
-         ),
-       );
-
-  static const _densityPreferenceKey = 'preferences.agenda_density';
+       _viewMode = initialViewMode,
+       _viewportWidth = initialViewportWidth {
+    final seedDate = normalizeAgendaDate(initialDate ?? DateTime.now());
+    _anchorDate = _anchorForMode(seedDate, initialViewMode);
+    _selectedDate = seedDate;
+    _interval = buildAgendaInterval(
+      mode: initialViewMode,
+      anchorDate: _anchorDate,
+      focusedDate: _selectedDate,
+    );
+  }
 
   final AppSessionController _sessionController;
   final AgendaApi _api;
 
-  AgendaDensity _density;
+  late AgendaViewMode _viewMode;
+  late DateTime _anchorDate;
+  DateTime? _selectedDate;
   double _viewportWidth;
-  AgendaCalendarInterval _interval;
+  late AgendaCalendarInterval _interval;
   List<AgendaConsultation> _items = const <AgendaConsultation>[];
   AgendaConsultation? _activeConsultation;
   bool _isLoading = false;
@@ -59,6 +60,10 @@ class AgendaController extends ChangeNotifier {
   String _conduct = '';
 
   AgendaCalendarInterval get interval => _interval;
+  AgendaViewMode get viewMode => _viewMode;
+  DateTime get anchorDate => _anchorDate;
+  DateTime get focusedDate =>
+      normalizeAgendaDate(_selectedDate ?? _interval.focusedDate);
   List<AgendaConsultation> get items => List.unmodifiable(_items);
   AgendaConsultation? get activeConsultation => _activeConsultation;
   bool get isLoading => _isLoading;
@@ -69,11 +74,10 @@ class AgendaController extends ChangeNotifier {
   String? get patientSearchError => _patientSearchError;
   String? get feedbackMessage => _feedbackMessage;
   AgendaFormMode get formMode => _formMode;
-  AgendaDensity get density => _density;
   double get viewportWidth => _viewportWidth;
   AgendaViewportLayout get viewportLayout => buildAgendaViewportLayout(
     viewportWidth: _viewportWidth,
-    density: _density,
+    mode: _viewMode,
   );
   PatientContext? get selectedPatient => _selectedPatient;
   List<PatientContext> get patientResults => List.unmodifiable(_patientResults);
@@ -85,6 +89,10 @@ class AgendaController extends ChangeNotifier {
   String get physicalExam => _physicalExam;
   String get conduct => _conduct;
 
+  bool get canZoomIn => _viewMode != AgendaViewMode.day;
+  bool get canZoomOut => _viewMode != AgendaViewMode.year;
+  bool get canGoBackInHierarchy => _viewMode != AgendaViewMode.year;
+
   DateTime? get scheduledEndAt {
     final start = _scheduledStartAt;
     if (start == null) {
@@ -94,7 +102,6 @@ class AgendaController extends ChangeNotifier {
   }
 
   Future<void> initialize() async {
-    await _restoreDensityPreference();
     _rebuildInterval();
     await loadInterval();
   }
@@ -123,84 +130,83 @@ class AgendaController extends ChangeNotifier {
   }
 
   Future<void> previousInterval() async {
-    _interval = buildAgendaInterval(
-      anchorDate: _interval.isMonthly
-          ? DateTime(
-              _interval.anchorDate.year,
-              _interval.anchorDate.month - _interval.monthCount,
-            )
-          : _interval.anchorDate.subtract(Duration(days: _interval.dayCount)),
-      layout: viewportLayout,
-    );
-    await loadInterval();
+    await _moveInterval(-1);
   }
 
   Future<void> nextInterval() async {
-    _interval = buildAgendaInterval(
-      anchorDate: _interval.isMonthly
-          ? DateTime(
-              _interval.anchorDate.year,
-              _interval.anchorDate.month + _interval.monthCount,
-            )
-          : _interval.anchorDate.add(Duration(days: _interval.dayCount)),
-      layout: viewportLayout,
-    );
-    await loadInterval();
+    await _moveInterval(1);
   }
 
   Future<void> goToToday() async {
-    _interval = buildAgendaInterval(
-      anchorDate: DateTime.now(),
-      layout: viewportLayout,
-    );
-    await loadInterval();
-  }
-
-  Future<void> jumpToDate(DateTime value) async {
-    _interval = buildAgendaInterval(anchorDate: value, layout: viewportLayout);
-    await loadInterval();
-  }
-
-  Future<void> jumpToMonth(int month) async {
-    final current = _interval.anchorDate;
-    await jumpToDate(DateTime(current.year, month, 1));
-  }
-
-  Future<void> zoomIntoMonth(DateTime month) async {
-    _density = AgendaDensity.compacta;
-    await _persistDensityPreference();
-    _interval = buildAgendaInterval(anchorDate: month, layout: viewportLayout);
-    notifyListeners();
-    await loadInterval();
-  }
-
-  Future<void> updateDensity(AgendaDensity density) async {
-    if (_density == density) {
-      return;
-    }
-    _density = density;
+    final today = normalizeAgendaDate(DateTime.now());
+    _selectedDate = today;
+    _anchorDate = _anchorForMode(today, _viewMode);
     _rebuildInterval();
     notifyListeners();
-    await _persistDensityPreference();
     await loadInterval();
   }
 
-  Future<void> zoomInDensity() async {
-    if (_density.index >= AgendaDensity.values.length - 1) {
-      return;
-    }
-    await updateDensity(AgendaDensity.values[_density.index + 1]);
+  Future<void> openYear([DateTime? focus]) async {
+    final target = normalizeAgendaDate(focus ?? focusedDate);
+    _viewMode = AgendaViewMode.year;
+    _selectedDate = target;
+    _anchorDate = normalizeAgendaYear(target);
+    _rebuildInterval();
+    notifyListeners();
+    await loadInterval();
   }
 
-  Future<void> zoomOutDensity() async {
-    if (_density.index <= 0) {
-      return;
-    }
-    await updateDensity(AgendaDensity.values[_density.index - 1]);
+  Future<void> openMonth(DateTime month) async {
+    final target = normalizeAgendaDate(month);
+    _viewMode = AgendaViewMode.month;
+    _selectedDate = target;
+    _anchorDate = normalizeAgendaMonth(target);
+    _rebuildInterval();
+    notifyListeners();
+    await loadInterval();
   }
 
-  Future<void> resetDensity() async {
-    await updateDensity(AgendaDensity.padrao);
+  Future<void> openDay(DateTime day) async {
+    final target = normalizeAgendaDate(day);
+    _viewMode = AgendaViewMode.day;
+    _selectedDate = target;
+    _anchorDate = target;
+    _rebuildInterval();
+    notifyListeners();
+    await loadInterval();
+  }
+
+  Future<void> goBackHierarchy() async {
+    switch (_viewMode) {
+      case AgendaViewMode.year:
+        return;
+      case AgendaViewMode.month:
+        await openYear(focusedDate);
+      case AgendaViewMode.day:
+        await openMonth(focusedDate);
+    }
+  }
+
+  Future<void> zoomIn() async {
+    switch (_viewMode) {
+      case AgendaViewMode.year:
+        await openMonth(focusedDate);
+      case AgendaViewMode.month:
+        await openDay(focusedDate);
+      case AgendaViewMode.day:
+        return;
+    }
+  }
+
+  Future<void> zoomOut() async {
+    switch (_viewMode) {
+      case AgendaViewMode.year:
+        return;
+      case AgendaViewMode.month:
+        await openYear(focusedDate);
+      case AgendaViewMode.day:
+        await openMonth(focusedDate);
+    }
   }
 
   Future<void> updateViewportWidth(double width) async {
@@ -210,19 +216,15 @@ class AgendaController extends ChangeNotifier {
     if ((_viewportWidth - width).abs() < 1) {
       return;
     }
-    final previousDayCount = viewportLayout.dayCount;
     _viewportWidth = width;
-    final nextDayCount = viewportLayout.dayCount;
-    if (previousDayCount == nextDayCount) {
-      return;
-    }
-    _rebuildInterval();
     notifyListeners();
-    await loadInterval();
   }
 
   void selectConsultation(AgendaConsultation consultation) {
     _activeConsultation = consultation;
+    _selectedDate = consultation.effectiveStartAt == null
+        ? _selectedDate
+        : normalizeAgendaDate(consultation.effectiveStartAt!);
     notifyListeners();
   }
 
@@ -235,13 +237,15 @@ class AgendaController extends ChangeNotifier {
   }
 
   void startCreate({DateTime? startAt}) {
+    final defaultStartAt = startAt ?? _defaultStartAt();
     _activeConsultation = null;
     _formMode = AgendaFormMode.creating;
     _submitError = null;
     _patientSearchError = null;
     _patientResults = const <PatientContext>[];
     _selectedPatient = null;
-    _scheduledStartAt = startAt ?? _defaultStartAt();
+    _scheduledStartAt = defaultStartAt;
+    _selectedDate = normalizeAgendaDate(defaultStartAt);
     _durationMinutes = 30;
     _status = AgendaConsultationStatus.scheduled;
     _notes = '';
@@ -262,6 +266,9 @@ class AgendaController extends ChangeNotifier {
       name: consultation.displayPatientName,
     );
     _scheduledStartAt = consultation.effectiveStartAt;
+    _selectedDate = consultation.effectiveStartAt == null
+        ? _selectedDate
+        : normalizeAgendaDate(consultation.effectiveStartAt!);
     _durationMinutes =
         consultation.effectiveStartAt != null &&
             consultation.effectiveEndAt != null
@@ -310,6 +317,7 @@ class AgendaController extends ChangeNotifier {
 
   void updateScheduledStartAt(DateTime value) {
     _scheduledStartAt = value;
+    _selectedDate = normalizeAgendaDate(value);
     notifyListeners();
   }
 
@@ -386,6 +394,9 @@ class AgendaController extends ChangeNotifier {
       );
       _upsertItem(savedWithPatient);
       _activeConsultation = savedWithPatient;
+      if (savedWithPatient.effectiveStartAt != null) {
+        _selectedDate = normalizeAgendaDate(savedWithPatient.effectiveStartAt!);
+      }
       _feedbackMessage = _formMode == AgendaFormMode.creating
           ? 'Agendamento criado.'
           : 'Agendamento salvo.';
@@ -428,29 +439,6 @@ class AgendaController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _rebuildInterval() {
-    _interval = buildAgendaInterval(
-      anchorDate: _interval.anchorDate,
-      layout: viewportLayout,
-    );
-  }
-
-  Future<void> _restoreDensityPreference() async {
-    final preferences = await SharedPreferences.getInstance();
-    final savedName = preferences.getString(_densityPreferenceKey);
-    for (final density in AgendaDensity.values) {
-      if (density.name == savedName) {
-        _density = density;
-        break;
-      }
-    }
-  }
-
-  Future<void> _persistDensityPreference() async {
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setString(_densityPreferenceKey, _density.name);
-  }
-
   String? validateForm() {
     if (_selectedPatient == null) {
       return 'Selecione um paciente para agendar.';
@@ -463,6 +451,27 @@ class AgendaController extends ChangeNotifier {
       return 'Informe uma duracao valida para o agendamento.';
     }
     return null;
+  }
+
+  Future<void> _moveInterval(int offset) async {
+    final nextFocus = shiftAgendaFocus(
+      value: focusedDate,
+      mode: _viewMode,
+      offset: offset,
+    );
+    _selectedDate = nextFocus;
+    _anchorDate = _anchorForMode(nextFocus, _viewMode);
+    _rebuildInterval();
+    notifyListeners();
+    await loadInterval();
+  }
+
+  void _rebuildInterval() {
+    _interval = buildAgendaInterval(
+      mode: _viewMode,
+      anchorDate: _anchorDate,
+      focusedDate: _selectedDate,
+    );
   }
 
   Future<void> _updateActiveStatus(AgendaConsultationStatus status) async {
@@ -496,6 +505,9 @@ class AgendaController extends ChangeNotifier {
       final savedWithPatient = saved.copyWith(patientName: active.patientName);
       _upsertItem(savedWithPatient);
       _activeConsultation = savedWithPatient;
+      if (savedWithPatient.effectiveStartAt != null) {
+        _selectedDate = normalizeAgendaDate(savedWithPatient.effectiveStartAt!);
+      }
       _feedbackMessage = status == AgendaConsultationStatus.cancelled
           ? 'Agendamento cancelado.'
           : 'Agendamento marcado como realizado.';
@@ -629,5 +641,13 @@ class AgendaController extends ChangeNotifier {
       return 'O agendamento solicitado nao foi encontrado.';
     }
     return 'Erro $statusCode: $detail';
+  }
+
+  static DateTime _anchorForMode(DateTime value, AgendaViewMode mode) {
+    return switch (mode) {
+      AgendaViewMode.year => normalizeAgendaYear(value),
+      AgendaViewMode.month => normalizeAgendaMonth(value),
+      AgendaViewMode.day => normalizeAgendaDate(value),
+    };
   }
 }

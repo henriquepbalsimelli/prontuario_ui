@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -38,7 +37,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Nenhum agendamento no periodo'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('agenda-year-grid')), findsOneWidget);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Novo agendamento'));
     await tester.pumpAndSettle();
@@ -99,196 +98,267 @@ void main() {
     },
   );
 
-  testWidgets('renders monthly navigation rail and keeps detail card removed', (
+  testWidgets('year view shows the 12 months and no legacy density toolbar', (
+    tester,
+  ) async {
+    final sessionController = await _buildSessionController();
+    final controller = AgendaController(
+      sessionController: sessionController,
+      api: _FakeAgendaApi(),
+      initialDate: DateTime(2026, 6, 24),
+    );
+    addTearDown(() {
+      controller.dispose();
+      sessionController.dispose();
+    });
+
+    await tester.pumpWidget(
+      _wrap(
+        child: AgendaSection(
+          sessionController: sessionController,
+          controller: controller,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey<String>('agenda-year-grid')), findsOneWidget);
+    expect(_countWidgetsWithKeyPrefix('agenda-year-month-'), 12);
+    expect(find.byType(Slider), findsNothing);
+    expect(find.text('Densidade'), findsNothing);
+  });
+
+  testWidgets('tap on month opens monthly view', (tester) async {
+    final sessionController = await _buildSessionController();
+    final controller = AgendaController(
+      sessionController: sessionController,
+      api: _FakeAgendaApi(),
+      initialDate: DateTime(2026, 6, 24),
+    );
+    addTearDown(() {
+      controller.dispose();
+      sessionController.dispose();
+    });
+
+    await tester.pumpWidget(
+      _wrap(
+        child: AgendaSection(
+          sessionController: sessionController,
+          controller: controller,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final juneMonthCard = find.byKey(
+      ValueKey<String>('agenda-year-month-${DateTime(2026, 6).toIso8601String()}'),
+    );
+    await tester.ensureVisible(juneMonthCard);
+    await tester.tap(juneMonthCard);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey<String>('agenda-month-day-grid')), findsOneWidget);
+  });
+
+  testWidgets('tap on day opens daily view', (tester) async {
+    final sessionController = await _buildSessionController();
+    final controller = AgendaController(
+      sessionController: sessionController,
+      api: _FakeAgendaApi(),
+      initialDate: DateTime(2026, 6, 24),
+    );
+    addTearDown(() {
+      controller.dispose();
+      sessionController.dispose();
+    });
+
+    await tester.pumpWidget(
+      _wrap(
+        child: AgendaSection(
+          sessionController: sessionController,
+          controller: controller,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final juneMonthCard = find.byKey(
+      ValueKey<String>('agenda-year-month-${DateTime(2026, 6).toIso8601String()}'),
+    );
+    await tester.ensureVisible(juneMonthCard);
+    await tester.tap(juneMonthCard);
+    await tester.pumpAndSettle();
+    final targetDay = find.byKey(
+      ValueKey<String>('agenda-month-day-${DateTime(2026, 6, 24).toIso8601String()}'),
+    );
+    await tester.ensureVisible(targetDay);
+    await tester.tap(targetDay);
+    await tester.pumpAndSettle();
+
+    expect(_countWidgetsWithKeyPrefix('agenda-day-'), 1);
+  });
+
+  testWidgets('zoom out in month returns to year', (tester) async {
+    final sessionController = await _buildSessionController();
+    final controller = AgendaController(
+      sessionController: sessionController,
+      api: _FakeAgendaApi(),
+      initialDate: DateTime(2026, 6, 24),
+    );
+    addTearDown(() {
+      controller.dispose();
+      sessionController.dispose();
+    });
+
+    await tester.pumpWidget(
+      _wrap(
+        child: AgendaSection(
+          sessionController: sessionController,
+          controller: controller,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final juneMonthCard = find.byKey(
+      ValueKey<String>('agenda-year-month-${DateTime(2026, 6).toIso8601String()}'),
+    );
+    await tester.ensureVisible(juneMonthCard);
+    await tester.tap(juneMonthCard);
+    await tester.pumpAndSettle();
+    final zoomOutButton = find.byKey(const ValueKey<String>('agenda-zoom-out'));
+    await tester.ensureVisible(zoomOutButton);
+    await tester.tap(zoomOutButton);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey<String>('agenda-year-grid')), findsOneWidget);
+  });
+
+  testWidgets('zoom in in month opens day', (tester) async {
+    final sessionController = await _buildSessionController();
+    final controller = AgendaController(
+      sessionController: sessionController,
+      api: _FakeAgendaApi(),
+      initialDate: DateTime(2026, 6, 24),
+    );
+    addTearDown(() {
+      controller.dispose();
+      sessionController.dispose();
+    });
+
+    await tester.pumpWidget(
+      _wrap(
+        child: AgendaSection(
+          sessionController: sessionController,
+          controller: controller,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final juneMonthCard = find.byKey(
+      ValueKey<String>('agenda-year-month-${DateTime(2026, 6).toIso8601String()}'),
+    );
+    await tester.ensureVisible(juneMonthCard);
+    await tester.tap(juneMonthCard);
+    await tester.pumpAndSettle();
+    final zoomInButton = find.byKey(const ValueKey<String>('agenda-zoom-in'));
+    await tester.ensureVisible(zoomInButton);
+    await tester.tap(zoomInButton);
+    await tester.pumpAndSettle();
+
+    expect(_countWidgetsWithKeyPrefix('agenda-day-'), 1);
+  });
+
+  testWidgets('zoom out in day returns to month', (tester) async {
+    final sessionController = await _buildSessionController();
+    final controller = AgendaController(
+      sessionController: sessionController,
+      api: _FakeAgendaApi(),
+      initialDate: DateTime(2026, 6, 24),
+    );
+    addTearDown(() {
+      controller.dispose();
+      sessionController.dispose();
+    });
+
+    await tester.pumpWidget(
+      _wrap(
+        child: AgendaSection(
+          sessionController: sessionController,
+          controller: controller,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final juneMonthCard = find.byKey(
+      ValueKey<String>('agenda-year-month-${DateTime(2026, 6).toIso8601String()}'),
+    );
+    await tester.ensureVisible(juneMonthCard);
+    await tester.tap(juneMonthCard);
+    await tester.pumpAndSettle();
+    final targetDay = find.byKey(
+      ValueKey<String>('agenda-month-day-${DateTime(2026, 6, 24).toIso8601String()}'),
+    );
+    await tester.ensureVisible(targetDay);
+    await tester.tap(targetDay);
+    await tester.pumpAndSettle();
+    final zoomOutButton = find.byKey(const ValueKey<String>('agenda-zoom-out'));
+    await tester.ensureVisible(zoomOutButton);
+    await tester.tap(zoomOutButton);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey<String>('agenda-month-day-grid')), findsOneWidget);
+  });
+
+  testWidgets('essential controls stay accessible after toolbar removal', (
+    tester,
+  ) async {
+    final sessionController = await _buildSessionController();
+    final controller = AgendaController(
+      sessionController: sessionController,
+      api: _FakeAgendaApi(),
+      initialDate: DateTime(2026, 6, 24),
+    );
+    addTearDown(() {
+      controller.dispose();
+      sessionController.dispose();
+    });
+
+    await tester.pumpWidget(
+      _wrap(
+        child: AgendaSection(
+          sessionController: sessionController,
+          controller: controller,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(OutlinedButton, 'Hoje'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Novo agendamento'), findsOneWidget);
+  });
+
+  testWidgets('daily view preserves slot creation and appointment interaction', (
     tester,
   ) async {
     final sessionController = await _buildSessionController();
     final api = _FakeAgendaApi()
       ..listResult = <AgendaConsultation>[
         _consultation(
-          id: 'a-1',
-          startAt: DateTime(2026, 6, 24, 9),
-          endAt: DateTime(2026, 6, 24, 9, 30),
-          complaint: 'Retorno dermatologico',
-        ),
-      ];
-    final controller = AgendaController(
-      sessionController: sessionController,
-      api: api,
-      initialDate: DateTime(2026, 6, 24),
-    );
-    addTearDown(() {
-      controller.dispose();
-      sessionController.dispose();
-    });
-
-    await tester.pumpWidget(
-      _wrap(
-        child: AgendaSection(
-          sessionController: sessionController,
-          controller: controller,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Detalhe do agendamento'), findsNothing);
-    expect(find.text('Navegacao mensal'), findsOneWidget);
-  });
-
-  testWidgets('shows density controls and updates visible window', (
-    tester,
-  ) async {
-    final sessionController = await _buildSessionController();
-    final controller = AgendaController(
-      sessionController: sessionController,
-      api: _FakeAgendaApi(),
-      initialDate: DateTime(2026, 6, 24),
-      initialViewportWidth: 980,
-    );
-    addTearDown(() {
-      controller.dispose();
-      sessionController.dispose();
-    });
-
-    await tester.pumpWidget(
-      _wrap(
-        child: AgendaSection(
-          sessionController: sessionController,
-          controller: controller,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(
-      find.byKey(const ValueKey<String>('agenda-density-slider')),
-      findsOneWidget,
-    );
-    final initialDayCount = controller.interval.dayCount;
-
-    await tester.tap(
-      find.byKey(const ValueKey<String>('agenda-density-decrease')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(controller.density, AgendaDensity.compacta);
-    expect(controller.interval.dayCount, greaterThan(initialDayCount));
-    expect(find.textContaining('dias visiveis'), findsOneWidget);
-  });
-
-  testWidgets('pinch zoom in and out changes density', (tester) async {
-    final sessionController = await _buildSessionController();
-    final controller = AgendaController(
-      sessionController: sessionController,
-      api: _FakeAgendaApi(),
-      initialDate: DateTime(2026, 6, 24),
-      initialViewportWidth: 980,
-    );
-    addTearDown(() {
-      controller.dispose();
-      sessionController.dispose();
-    });
-
-    await tester.pumpWidget(
-      _wrap(
-        child: AgendaSection(
-          sessionController: sessionController,
-          controller: controller,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(controller.density, AgendaDensity.padrao);
-
-    final surface = find.byKey(const ValueKey<String>('agenda-zoom-surface'));
-    final detector = tester.widget<GestureDetector>(surface);
-
-    detector.onScaleStart?.call(ScaleStartDetails());
-    detector.onScaleUpdate?.call(
-      ScaleUpdateDetails(scale: 1.2, focalPoint: Offset.zero),
-    );
-    detector.onScaleEnd?.call(ScaleEndDetails());
-    await tester.pumpAndSettle();
-    expect(controller.density, AgendaDensity.confortavel);
-
-    detector.onScaleStart?.call(ScaleStartDetails());
-    detector.onScaleUpdate?.call(
-      ScaleUpdateDetails(scale: 0.8, focalPoint: Offset.zero),
-    );
-    detector.onScaleEnd?.call(ScaleEndDetails());
-    await tester.pumpAndSettle();
-    expect(controller.density, AgendaDensity.padrao);
-  });
-
-  testWidgets('wide layout shows more days in compact density than detailed', (
-    tester,
-  ) async {
-    final sessionController = await _buildSessionController();
-    final controller = AgendaController(
-      sessionController: sessionController,
-      api: _FakeAgendaApi(),
-      initialDate: DateTime(2026, 6, 24),
-      initialViewportWidth: 980,
-    );
-    addTearDown(() {
-      controller.dispose();
-      sessionController.dispose();
-    });
-
-    await tester.pumpWidget(
-      _wrap(
-        child: AgendaSection(
-          sessionController: sessionController,
-          controller: controller,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final standardCount = _countRenderedDayColumns();
-    await tester.tap(
-      find.byKey(const ValueKey<String>('agenda-density-decrease')),
-    );
-    await tester.pumpAndSettle();
-    final compactCount = _countRenderedDayColumns();
-
-    await tester.tap(
-      find.byKey(const ValueKey<String>('agenda-density-increase')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey<String>('agenda-density-increase')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey<String>('agenda-density-increase')),
-    );
-    await tester.pumpAndSettle();
-    final detailedCount = _countRenderedDayColumns();
-
-    expect(compactCount, greaterThan(standardCount));
-    expect(standardCount, greaterThan(detailedCount));
-  });
-
-  testWidgets('monthly density shows month blocks and tapping month zooms in', (
-    tester,
-  ) async {
-    final sessionController = await _buildSessionController();
-    final api = _FakeAgendaApi()
-      ..listResult = <AgendaConsultation>[
-        _consultation(
-          id: 'a-7',
+          id: 'a-5',
           startAt: DateTime(2026, 6, 24, 10),
           endAt: DateTime(2026, 6, 24, 10, 30),
+          patientName: 'Bianca',
+          complaint: 'Revisao',
         ),
       ];
     final controller = AgendaController(
       sessionController: sessionController,
       api: api,
       initialDate: DateTime(2026, 6, 24),
-      initialViewportWidth: 980,
+      initialViewMode: AgendaViewMode.day,
     );
     addTearDown(() {
       controller.dispose();
@@ -305,31 +375,22 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(
-      find.byKey(const ValueKey<String>('agenda-density-decrease')),
-    );
+    final consultationCard = find.byKey(const ValueKey<String>('agenda-card-a-5'));
+    await tester.ensureVisible(consultationCard);
+    await tester.tap(consultationCard);
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey<String>('agenda-density-decrease')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(controller.density, AgendaDensity.meses);
-    expect(
-      find.byKey(const ValueKey<String>('agenda-month-grid')),
-      findsOneWidget,
-    );
-    expect(_countRenderedDayColumns(), 0);
-
-    await tester.tap(
-      find.byKey(
-        ValueKey<String>('agenda-month-${DateTime(2026, 6).toIso8601String()}'),
-      ),
-    );
+    expect(controller.activeConsultation?.id, 'a-5');
+    await tester.tapAt(const Offset(8, 8));
     await tester.pumpAndSettle();
 
-    expect(controller.density, AgendaDensity.compacta);
-    expect(_countRenderedDayColumns(), greaterThan(0));
+    final firstSlot = find.byKey(
+      ValueKey<String>('agenda-slot-${DateTime(2026, 6, 24).toIso8601String()}-0'),
+    );
+    await tester.ensureVisible(firstSlot);
+    await tester.tap(firstSlot);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey<String>('agenda-submit')), findsOneWidget);
   });
 
   testWidgets('narrow layout stays stable without overflow', (tester) async {
@@ -366,74 +427,6 @@ void main() {
 
     expect(tester.takeException(), isNull);
   });
-
-  testWidgets('slot tap and consultation tap still work after density change', (
-    tester,
-  ) async {
-    final sessionController = await _buildSessionController();
-    final api = _FakeAgendaApi()
-      ..listResult = <AgendaConsultation>[
-        _consultation(
-          id: 'a-5',
-          startAt: DateTime(2026, 6, 24, 10),
-          endAt: DateTime(2026, 6, 24, 10, 30),
-          patientName: 'Bianca',
-          complaint: 'Revisao',
-        ),
-      ];
-    final controller = AgendaController(
-      sessionController: sessionController,
-      api: api,
-      initialDate: DateTime(2026, 6, 24),
-      initialViewportWidth: 980,
-    );
-    addTearDown(() {
-      controller.dispose();
-      sessionController.dispose();
-    });
-
-    await tester.pumpWidget(
-      _wrap(
-        child: AgendaSection(
-          sessionController: sessionController,
-          controller: controller,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(
-      find.byKey(const ValueKey<String>('agenda-density-decrease')),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(
-      find.byKey(const ValueKey<String>('agenda-card-a-5')),
-    );
-    await tester.tap(find.byKey(const ValueKey<String>('agenda-card-a-5')));
-    await tester.pumpAndSettle();
-    expect(controller.activeConsultation?.id, 'a-5');
-    await tester.tapAt(const Offset(8, 8));
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(
-      find.byKey(
-        ValueKey<String>(
-          'agenda-slot-${DateTime(2026, 6, 24).toIso8601String()}-0',
-        ),
-      ),
-    );
-    await tester.tap(
-      find.byKey(
-        ValueKey<String>(
-          'agenda-slot-${DateTime(2026, 6, 24).toIso8601String()}-0',
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const ValueKey<String>('agenda-submit')), findsOneWidget);
-  });
 }
 
 Future<AppSessionController> _buildSessionController() async {
@@ -461,12 +454,12 @@ Widget _wrap({required Widget child}) {
   );
 }
 
-int _countRenderedDayColumns() {
+int _countWidgetsWithKeyPrefix(String prefix) {
   return find
       .byWidgetPredicate(
         (widget) =>
             widget.key is ValueKey<String> &&
-            (widget.key! as ValueKey<String>).value.startsWith('agenda-day-'),
+            (widget.key! as ValueKey<String>).value.startsWith(prefix),
       )
       .evaluate()
       .length;

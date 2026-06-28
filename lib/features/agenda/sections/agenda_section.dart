@@ -26,7 +26,6 @@ class _AgendaSectionState extends State<AgendaSection> {
   late final AgendaController _controller;
   final ScrollController _scrollController = ScrollController();
   bool _isScalingBoard = false;
-  final List<ScrollHoldController> _scrollHolds = <ScrollHoldController>[];
 
   @override
   void initState() {
@@ -39,7 +38,6 @@ class _AgendaSectionState extends State<AgendaSection> {
 
   @override
   void dispose() {
-    _releaseScrollHolds();
     _scrollController.dispose();
     if (widget.controller == null) {
       _controller.dispose();
@@ -73,60 +71,23 @@ class _AgendaSectionState extends State<AgendaSection> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _AgendaToolbar(
+              _AgendaCompactHeader(
                 controller: _controller,
                 onCreate: () => _openForm(context),
               ),
-              const SizedBox(height: 20),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final compact = constraints.maxWidth < 1200;
-                  if (compact) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _AgendaBoard(
-                          controller: _controller,
-                          onTapConsultation: (consultation) =>
-                              _openConsultationActions(context, consultation),
-                          onTapEmptySlot: (dateTime) =>
-                              _openForm(context, startAt: dateTime),
-                          onTapMonth: _controller.zoomIntoMonth,
-                          onScaleStateChanged: _handleBoardScaleStateChanged,
-                        ),
-                        const SizedBox(height: 18),
-                        _AgendaCalendarRail(
-                          controller: _controller,
-                          onJumpToMonth: _controller.jumpToMonth,
-                        ),
-                      ],
-                    );
+              const SizedBox(height: 16),
+              _AgendaBoard(
+                controller: _controller,
+                onTapConsultation: (consultation) =>
+                    _openConsultationActions(context, consultation),
+                onTapEmptySlot: (dateTime) => _openForm(context, startAt: dateTime),
+                onScaleStateChanged: (value) {
+                  if (_isScalingBoard == value) {
+                    return;
                   }
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        flex: 5,
-                        child: _AgendaBoard(
-                          controller: _controller,
-                          onTapConsultation: (consultation) =>
-                              _openConsultationActions(context, consultation),
-                          onTapEmptySlot: (dateTime) =>
-                              _openForm(context, startAt: dateTime),
-                          onTapMonth: _controller.zoomIntoMonth,
-                          onScaleStateChanged: _handleBoardScaleStateChanged,
-                        ),
-                      ),
-                      const SizedBox(width: 18),
-                      Expanded(
-                        flex: 2,
-                        child: _AgendaCalendarRail(
-                          controller: _controller,
-                          onJumpToMonth: _controller.jumpToMonth,
-                        ),
-                      ),
-                    ],
-                  );
+                  setState(() {
+                    _isScalingBoard = value;
+                  });
                 },
               ),
             ],
@@ -178,47 +139,13 @@ class _AgendaSectionState extends State<AgendaSection> {
       ),
     );
   }
-
-  void _handleBoardScaleStateChanged(bool isScaling) {
-    if (_isScalingBoard == isScaling) {
-      return;
-    }
-    if (isScaling) {
-      _acquireScrollHolds();
-    } else {
-      _releaseScrollHolds();
-    }
-    setState(() {
-      _isScalingBoard = isScaling;
-    });
-  }
-
-  void _acquireScrollHolds() {
-    _releaseScrollHolds();
-    if (_scrollController.hasClients) {
-      _scrollHolds.add(_scrollController.position.hold(() {}));
-    }
-
-    final primaryController = PrimaryScrollController.maybeOf(context);
-    if (primaryController != null &&
-        primaryController != _scrollController &&
-        primaryController.hasClients) {
-      for (final position in primaryController.positions) {
-        _scrollHolds.add(position.hold(() {}));
-      }
-    }
-  }
-
-  void _releaseScrollHolds() {
-    for (final hold in _scrollHolds) {
-      hold.cancel();
-    }
-    _scrollHolds.clear();
-  }
 }
 
-class _AgendaToolbar extends StatelessWidget {
-  const _AgendaToolbar({required this.controller, required this.onCreate});
+class _AgendaCompactHeader extends StatelessWidget {
+  const _AgendaCompactHeader({
+    required this.controller,
+    required this.onCreate,
+  });
 
   final AgendaController controller;
   final VoidCallback onCreate;
@@ -226,143 +153,61 @@ class _AgendaToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _CardShell(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: 12,
+        spacing: 12,
         children: [
           Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            runSpacing: 12,
-            spacing: 12,
+            spacing: 8,
+            runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Agenda medica',
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      color: primaryBrownDark,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    formatAgendaMonthYear(controller.interval.anchorDate),
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: nudeTextMuted),
-                  ),
-                ],
-              ),
-              FilledButton.icon(
-                onPressed: onCreate,
-                icon: const Icon(Icons.add),
-                label: const Text('Novo agendamento'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
+              if (controller.canGoBackInHierarchy)
+                IconButton(
+                  key: const ValueKey<String>('agenda-back-button'),
+                  tooltip: 'Voltar',
+                  onPressed: controller.goBackHierarchy,
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded),
+                ),
               IconButton(
                 tooltip: 'Periodo anterior',
                 onPressed: controller.previousInterval,
                 icon: const Icon(Icons.chevron_left_rounded),
               ),
-              OutlinedButton(
-                onPressed: controller.goToToday,
-                child: const Text('Hoje'),
-              ),
+              _HeaderTitle(controller: controller),
               IconButton(
                 tooltip: 'Proximo periodo',
                 onPressed: controller.nextInterval,
                 icon: const Icon(Icons.chevron_right_rounded),
               ),
-              Tooltip(
-                message: 'Reduzir densidade',
-                child: IconButton(
-                  key: const ValueKey<String>('agenda-density-decrease'),
-                  onPressed: controller.density.index == 0
-                      ? null
-                      : () => controller.updateDensity(
-                          AgendaDensity.values[controller.density.index - 1],
-                        ),
-                  icon: const Icon(Icons.zoom_out_rounded),
-                ),
+            ],
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              IconButton(
+                key: const ValueKey<String>('agenda-zoom-out'),
+                tooltip: 'Afastar nivel',
+                onPressed: controller.canZoomOut ? controller.zoomOut : null,
+                icon: const Icon(Icons.zoom_out_rounded),
               ),
-              SizedBox(
-                width: 240,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          'Densidade',
-                          style: Theme.of(context).textTheme.labelLarge
-                              ?.copyWith(
-                                color: primaryBrownDark,
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          controller.density.label,
-                          key: const ValueKey<String>('agenda-density-label'),
-                          style: Theme.of(
-                            context,
-                          ).textTheme.bodySmall?.copyWith(color: nudeTextMuted),
-                        ),
-                        TextButton(
-                          onPressed: controller.density == AgendaDensity.padrao
-                              ? null
-                              : controller.resetDensity,
-                          child: const Text('Padrao'),
-                        ),
-                      ],
-                    ),
-                    Slider(
-                      key: const ValueKey<String>('agenda-density-slider'),
-                      value: controller.density.index.toDouble(),
-                      min: 0,
-                      max: (AgendaDensity.values.length - 1).toDouble(),
-                      divisions: AgendaDensity.values.length - 1,
-                      label: controller.density.label,
-                      onChanged: (value) {
-                        controller.updateDensity(
-                          AgendaDensity.values[value.round()],
-                        );
-                      },
-                    ),
-                  ],
-                ),
+              IconButton(
+                key: const ValueKey<String>('agenda-zoom-in'),
+                tooltip: 'Aproximar nivel',
+                onPressed: controller.canZoomIn ? controller.zoomIn : null,
+                icon: const Icon(Icons.zoom_in_rounded),
               ),
-              Tooltip(
-                message: 'Aumentar densidade',
-                child: IconButton(
-                  key: const ValueKey<String>('agenda-density-increase'),
-                  onPressed:
-                      controller.density.index ==
-                          AgendaDensity.values.length - 1
-                      ? null
-                      : () => controller.updateDensity(
-                          AgendaDensity.values[controller.density.index + 1],
-                        ),
-                  icon: const Icon(Icons.zoom_in_rounded),
-                ),
+              OutlinedButton(
+                onPressed: controller.goToToday,
+                child: const Text('Hoje'),
               ),
-              Chip(
-                label: Text(
-                  controller.interval.isMonthly
-                      ? '${controller.interval.monthCount} meses visiveis'
-                      : '${controller.interval.dayCount} dias visiveis',
-                ),
+              FilledButton.icon(
+                onPressed: onCreate,
+                icon: const Icon(Icons.add),
+                label: const Text('Novo agendamento'),
               ),
             ],
           ),
@@ -372,19 +217,55 @@ class _AgendaToolbar extends StatelessWidget {
   }
 }
 
+class _HeaderTitle extends StatelessWidget {
+  const _HeaderTitle({required this.controller});
+
+  final AgendaController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final title = switch (controller.viewMode) {
+      AgendaViewMode.year => controller.anchorDate.year.toString(),
+      AgendaViewMode.month => formatAgendaMonthYear(controller.anchorDate),
+      AgendaViewMode.day => formatAgendaFullDate(controller.focusedDate),
+    };
+    final subtitle = switch (controller.viewMode) {
+      AgendaViewMode.year => 'Visao anual',
+      AgendaViewMode.month => 'Visao mensal',
+      AgendaViewMode.day => 'Visao diaria',
+    };
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: theme.textTheme.titleLarge?.copyWith(
+            color: primaryBrownDark,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        Text(
+          subtitle,
+          style: theme.textTheme.bodySmall?.copyWith(color: nudeTextMuted),
+        ),
+      ],
+    );
+  }
+}
+
 class _AgendaBoard extends StatefulWidget {
   const _AgendaBoard({
     required this.controller,
     required this.onTapConsultation,
     required this.onTapEmptySlot,
-    required this.onTapMonth,
     required this.onScaleStateChanged,
   });
 
   final AgendaController controller;
   final ValueChanged<AgendaConsultation> onTapConsultation;
   final ValueChanged<DateTime> onTapEmptySlot;
-  final ValueChanged<DateTime> onTapMonth;
   final ValueChanged<bool> onScaleStateChanged;
 
   @override
@@ -395,7 +276,7 @@ class _AgendaBoardState extends State<_AgendaBoard> {
   static const _zoomInThreshold = 1.08;
   static const _zoomOutThreshold = 0.92;
 
-  bool _densityChangedDuringScale = false;
+  bool _changedDuringScale = false;
 
   @override
   Widget build(BuildContext context) {
@@ -406,8 +287,7 @@ class _AgendaBoardState extends State<_AgendaBoard> {
       );
     }
 
-    if (widget.controller.loadError != null &&
-        widget.controller.items.isEmpty) {
+    if (widget.controller.loadError != null && widget.controller.items.isEmpty) {
       return _CardShell(
         child: _InlineErrorState(
           message: widget.controller.loadError!,
@@ -420,25 +300,25 @@ class _AgendaBoardState extends State<_AgendaBoard> {
       key: const ValueKey<String>('agenda-zoom-surface'),
       behavior: HitTestBehavior.opaque,
       onScaleStart: (_) {
-        _densityChangedDuringScale = false;
+        _changedDuringScale = false;
         widget.onScaleStateChanged(true);
       },
       onScaleUpdate: (details) {
-        if (_densityChangedDuringScale) {
+        if (_changedDuringScale) {
           return;
         }
-        if (details.scale >= _zoomInThreshold) {
-          _densityChangedDuringScale = true;
-          widget.controller.zoomInDensity();
+        if (details.scale >= _zoomInThreshold && widget.controller.canZoomIn) {
+          _changedDuringScale = true;
+          widget.controller.zoomIn();
           return;
         }
-        if (details.scale <= _zoomOutThreshold) {
-          _densityChangedDuringScale = true;
-          widget.controller.zoomOutDensity();
+        if (details.scale <= _zoomOutThreshold && widget.controller.canZoomOut) {
+          _changedDuringScale = true;
+          widget.controller.zoomOut();
         }
       },
       onScaleEnd: (_) {
-        _densityChangedDuringScale = false;
+        _changedDuringScale = false;
         widget.onScaleStateChanged(false);
       },
       child: _CardShell(
@@ -447,144 +327,39 @@ class _AgendaBoardState extends State<_AgendaBoard> {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               widget.controller.updateViewportWidth(constraints.maxWidth);
             });
-            final layout = widget.controller.viewportLayout;
-            if (layout.isMonthly) {
-              return _AgendaMonthGrid(
+            return switch (widget.controller.viewMode) {
+              AgendaViewMode.year => _AgendaYearView(controller: widget.controller),
+              AgendaViewMode.month => _AgendaMonthView(controller: widget.controller),
+              AgendaViewMode.day => _AgendaDayView(
                 controller: widget.controller,
-                layout: layout,
-                onTapMonth: widget.onTapMonth,
-              );
-            }
-            final boardHeight =
-                60 + (agendaTimeSlots().length * layout.slotHeight);
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Grade de horarios',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: primaryBrownDark,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Clique em um horario vazio para criar um novo agendamento.',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: nudeTextMuted),
-                ),
-                if (widget.controller.items.isEmpty) ...[
-                  const SizedBox(height: 18),
-                  const _EmptyState(
-                    title: 'Nenhum agendamento no periodo',
-                    body:
-                        'Use o botao de novo agendamento ou clique em um horario livre.',
-                  ),
-                ],
-                const SizedBox(height: 18),
-                SizedBox(
-                  height: boardHeight,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      key: const ValueKey<String>('agenda-grid'),
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          width: agendaTimeRailWidth,
-                          child: Column(
-                            children: [
-                              const SizedBox(height: 50),
-                              for (final slot in agendaTimeSlots())
-                                SizedBox(
-                                  height: layout.slotHeight,
-                                  child: Align(
-                                    alignment: Alignment.topLeft,
-                                    child: Text(
-                                      formatAgendaTime(slot),
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodySmall,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        for (final day
-                            in widget.controller.interval.visibleDays) ...[
-                          _AgendaDayColumn(
-                            day: day,
-                            consultations: _consultationsForDay(
-                              widget.controller.items,
-                              day,
-                            ),
-                            activeConsultationId:
-                                widget.controller.activeConsultation?.id,
-                            layout: layout,
-                            onTapConsultation: widget.onTapConsultation,
-                            onTapEmptySlot: widget.onTapEmptySlot,
-                          ),
-                          const SizedBox(width: agendaDayGap),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                if (widget.controller.loadError != null &&
-                    widget.controller.items.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    widget.controller.loadError!,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: errorText),
-                  ),
-                ],
-              ],
-            );
+                onTapConsultation: widget.onTapConsultation,
+                onTapEmptySlot: widget.onTapEmptySlot,
+              ),
+            };
           },
         ),
       ),
     );
   }
-
-  List<AgendaConsultation> _consultationsForDay(
-    List<AgendaConsultation> items,
-    DateTime day,
-  ) {
-    return items.where((item) {
-      final start = item.effectiveStartAt;
-      if (start == null) {
-        return false;
-      }
-      return start.year == day.year &&
-          start.month == day.month &&
-          start.day == day.day;
-    }).toList();
-  }
 }
 
-class _AgendaMonthGrid extends StatelessWidget {
-  const _AgendaMonthGrid({
-    required this.controller,
-    required this.layout,
-    required this.onTapMonth,
-  });
+class _AgendaYearView extends StatelessWidget {
+  const _AgendaYearView({required this.controller});
 
   final AgendaController controller;
-  final AgendaViewportLayout layout;
-  final ValueChanged<DateTime> onTapMonth;
 
   @override
   Widget build(BuildContext context) {
+    final layout = controller.viewportLayout;
+    final monthWidth =
+        (layout.viewportWidth - ((layout.yearColumns - 1) * agendaMonthGap)) /
+        layout.yearColumns;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Visao mensal',
+          'Ano completo',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
             color: primaryBrownDark,
             fontWeight: FontWeight.w800,
@@ -592,67 +367,65 @@ class _AgendaMonthGrid extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'Selecione um mes para aproximar e voltar aos dias.',
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: nudeTextMuted),
+          'Toque em um mes para abrir o calendario mensal.',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: nudeTextMuted,
+          ),
         ),
         const SizedBox(height: 18),
         Wrap(
-          key: const ValueKey<String>('agenda-month-grid'),
+          key: const ValueKey<String>('agenda-year-grid'),
           spacing: agendaMonthGap,
           runSpacing: agendaMonthGap,
           children: [
             for (final month in controller.interval.visibleMonths)
-              _AgendaMonthCard(
-                month: month,
-                width: layout.monthWidth,
-                consultations: _consultationsForMonth(controller.items, month),
-                onTap: () => onTapMonth(month),
+              SizedBox(
+                width: monthWidth.clamp(240.0, 420.0),
+                child: _AgendaYearMonthCard(
+                  month: month,
+                  focusedDate: controller.focusedDate,
+                  items: _consultationsForMonth(controller.items, month),
+                  onTap: () => controller.openMonth(month),
+                ),
               ),
           ],
         ),
       ],
     );
   }
-
-  List<AgendaConsultation> _consultationsForMonth(
-    List<AgendaConsultation> items,
-    DateTime month,
-  ) {
-    return items.where((item) {
-      final start = item.effectiveStartAt;
-      return start != null &&
-          start.year == month.year &&
-          start.month == month.month;
-    }).toList();
-  }
 }
 
-class _AgendaMonthCard extends StatelessWidget {
-  const _AgendaMonthCard({
+class _AgendaYearMonthCard extends StatelessWidget {
+  const _AgendaYearMonthCard({
     required this.month,
-    required this.width,
-    required this.consultations,
+    required this.focusedDate,
+    required this.items,
     required this.onTap,
   });
 
   final DateTime month;
-  final double width;
-  final List<AgendaConsultation> consultations;
+  final DateTime focusedDate;
+  final List<AgendaConsultation> items;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final firstDay = DateTime(month.year, month.month, 1);
+    final gridStart = startOfAgendaWeek(firstDay);
+    final monthDays = List<DateTime>.generate(42, (index) {
+      return gridStart.add(Duration(days: index));
+    });
+    final today = normalizeAgendaDate(DateTime.now());
+    final counts = _dayCountMap(items);
+
     return Material(
       color: const Color(0xFFFCFCFC),
       borderRadius: BorderRadius.circular(22),
       child: InkWell(
-        key: ValueKey<String>('agenda-month-${month.toIso8601String()}'),
-        onTap: onTap,
+        key: ValueKey<String>('agenda-year-month-${month.toIso8601String()}'),
         borderRadius: BorderRadius.circular(22),
+        onTap: onTap,
         child: Container(
-          width: width,
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
@@ -661,45 +434,84 @@ class _AgendaMonthCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                formatAgendaMonthShort(month),
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: primaryBrownDark,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                consultations.isEmpty
-                    ? 'Sem agendamentos'
-                    : '${consultations.length} agendamento(s)',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(color: bodyText),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: consultations.take(3).map((consultation) {
-                  return Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: successSurface,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
+              Row(
+                children: [
+                  Expanded(
                     child: Text(
-                      formatAgendaTime(consultation.effectiveStartAt!),
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      formatAgendaMonthShort(month),
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         color: primaryBrownDark,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
+                  ),
+                  _MonthMarker(count: items.length),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _WeekHeader(compact: true),
+              const SizedBox(height: 8),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: monthDays.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 7,
+                  mainAxisSpacing: 6,
+                  crossAxisSpacing: 6,
+                ),
+                itemBuilder: (context, index) {
+                  final day = monthDays[index];
+                  final isCurrentMonth = day.month == month.month;
+                  final isToday = day == today;
+                  final isFocused = day == focusedDate;
+                  final hasItems = (counts[day] ?? 0) > 0;
+
+                  return Container(
+                    decoration: BoxDecoration(
+                      color: isFocused
+                          ? primaryBrownDark.withValues(alpha: 0.12)
+                          : isToday
+                          ? successSurface
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isToday ? successBorder : nudeAccentSoft,
+                      ),
+                    ),
+                    child: Stack(
+                      children: [
+                        Center(
+                          child: Text(
+                            '${day.day}',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: isCurrentMonth ? primaryBrownDark : nudeTextMuted,
+                              fontWeight: isToday || isFocused
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        if (hasItems)
+                          Positioned(
+                            bottom: 4,
+                            left: 0,
+                            right: 0,
+                            child: Center(
+                              child: Container(
+                                width: 6,
+                                height: 6,
+                                decoration: const BoxDecoration(
+                                  color: primaryBrown,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   );
-                }).toList(),
+                },
               ),
             ],
           ),
@@ -709,96 +521,295 @@ class _AgendaMonthCard extends StatelessWidget {
   }
 }
 
-class _AgendaDayColumn extends StatelessWidget {
-  const _AgendaDayColumn({
-    required this.day,
-    required this.consultations,
-    required this.activeConsultationId,
-    required this.layout,
+class _AgendaMonthView extends StatelessWidget {
+  const _AgendaMonthView({required this.controller});
+
+  final AgendaController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final focused = controller.focusedDate;
+    final today = normalizeAgendaDate(DateTime.now());
+    final counts = _dayCountMap(controller.items);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Mes em foco',
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            color: primaryBrownDark,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Toque em um dia para abrir a grade horaria.',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: nudeTextMuted,
+          ),
+        ),
+        const SizedBox(height: 18),
+        _WeekHeader(compact: false),
+        const SizedBox(height: 10),
+        GridView.builder(
+          key: const ValueKey<String>('agenda-month-day-grid'),
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: controller.interval.visibleDays.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 7,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 1.08,
+          ),
+          itemBuilder: (context, index) {
+            final day = controller.interval.visibleDays[index];
+            final isCurrentMonth = day.month == controller.anchorDate.month;
+            final isToday = day == today;
+            final isFocused = day == focused;
+            final count = counts[day] ?? 0;
+            return Material(
+              color: Colors.transparent,
+              child: InkWell(
+                key: ValueKey<String>('agenda-month-day-${day.toIso8601String()}'),
+                onTap: () => controller.openDay(day),
+                borderRadius: BorderRadius.circular(18),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isFocused
+                        ? primaryBrownDark.withValues(alpha: 0.1)
+                        : Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: isToday ? successBorder : nudeAccent,
+                      width: isFocused ? 1.4 : 1,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${day.day}',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: isCurrentMonth ? primaryBrownDark : nudeTextMuted,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const Spacer(),
+                      if (count > 0) ...[
+                        _MonthMarker(count: count),
+                        const SizedBox(height: 6),
+                        Text(
+                          '$count agendamento(s)',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: bodyText,
+                          ),
+                        ),
+                      ] else
+                        Text(
+                          'Livre',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: nudeTextMuted,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _AgendaDayView extends StatelessWidget {
+  const _AgendaDayView({
+    required this.controller,
     required this.onTapConsultation,
     required this.onTapEmptySlot,
   });
 
-  final DateTime day;
-  final List<AgendaConsultation> consultations;
-  final String? activeConsultationId;
-  final AgendaViewportLayout layout;
+  final AgendaController controller;
   final ValueChanged<AgendaConsultation> onTapConsultation;
   final ValueChanged<DateTime> onTapEmptySlot;
 
   @override
   Widget build(BuildContext context) {
+    final day = controller.focusedDate;
+    final layout = controller.viewportLayout;
     final slots = agendaTimeSlots();
+    final consultations = _consultationsForDay(controller.items, day);
+    final boardHeight = slots.length * layout.slotHeight;
 
-    return SizedBox(
-      key: ValueKey<String>('agenda-day-${day.toIso8601String()}'),
-      width: layout.dayWidth,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            height: 42,
-            child: Text(
-              formatAgendaDayLabel(day),
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: primaryBrownDark,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _DayStrip(
+          focusedDate: day,
+          onTapDay: controller.openDay,
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Clique em um horario vazio para criar um novo agendamento.',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: nudeTextMuted,
           ),
-          Container(
-            height: slots.length * layout.slotHeight,
-            decoration: BoxDecoration(
-              color: const Color(0xFFFCFCFC),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: nudeAccent),
-            ),
-            child: Stack(
+        ),
+        if (consultations.isEmpty) ...[
+          const SizedBox(height: 16),
+          const _EmptyState(
+            title: 'Nenhum agendamento no dia',
+            body: 'Use um slot vazio para incluir um novo atendimento.',
+          ),
+        ],
+        const SizedBox(height: 18),
+        SizedBox(
+          height: boardHeight + 50,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (var index = 0; index < slots.length; index++)
-                  Positioned(
-                    top: index * layout.slotHeight,
-                    left: 0,
-                    right: 0,
-                    child: InkWell(
-                      key: ValueKey<String>(
-                        'agenda-slot-${day.toIso8601String()}-$index',
-                      ),
-                      onTap: () => onTapEmptySlot(
-                        DateTime(
-                          day.year,
-                          day.month,
-                          day.day,
-                          slots[index].hour,
-                          slots[index].minute,
-                        ),
-                      ),
-                      child: Container(
-                        height: layout.slotHeight,
-                        decoration: BoxDecoration(
-                          border: Border(
-                            top: BorderSide(
-                              color: index == 0
-                                  ? Colors.transparent
-                                  : nudeAccentSoft,
+                SizedBox(
+                  width: agendaTimeRailWidth,
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 50),
+                      for (final slot in slots)
+                        SizedBox(
+                          height: layout.slotHeight,
+                          child: Align(
+                            alignment: Alignment.topLeft,
+                            child: Text(
+                              formatAgendaTime(slot),
+                              style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ),
                         ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  key: ValueKey<String>('agenda-day-${day.toIso8601String()}'),
+                  width: layout.dayWidth,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        height: 42,
+                        child: Text(
+                          formatAgendaDayLabel(day),
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            color: primaryBrownDark,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ),
-                    ),
+                      Container(
+                        height: boardHeight,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFCFCFC),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: nudeAccent),
+                        ),
+                        child: Stack(
+                          children: [
+                            for (var index = 0; index < slots.length; index++)
+                              Positioned(
+                                top: index * layout.slotHeight,
+                                left: 0,
+                                right: 0,
+                                child: InkWell(
+                                  key: ValueKey<String>(
+                                    'agenda-slot-${day.toIso8601String()}-$index',
+                                  ),
+                                  onTap: () => onTapEmptySlot(
+                                    DateTime(
+                                      day.year,
+                                      day.month,
+                                      day.day,
+                                      slots[index].hour,
+                                      slots[index].minute,
+                                    ),
+                                  ),
+                                  child: Container(
+                                    height: layout.slotHeight,
+                                    decoration: BoxDecoration(
+                                      border: Border(
+                                        top: BorderSide(
+                                          color: index == 0
+                                              ? Colors.transparent
+                                              : nudeAccentSoft,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            for (final consultation in consultations)
+                              _AgendaConsultationCard(
+                                consultation: consultation,
+                                layout: layout,
+                                isActive:
+                                    consultation.id == controller.activeConsultation?.id,
+                                onTap: () => onTapConsultation(consultation),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                for (final consultation in consultations)
-                  _AgendaConsultationCard(
-                    consultation: consultation,
-                    layout: layout,
-                    isActive: consultation.id == activeConsultationId,
-                    onTap: () => onTapConsultation(consultation),
-                  ),
+                ),
               ],
             ),
           ),
+        ),
+        if (controller.loadError != null && controller.items.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text(
+            controller.loadError!,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: errorText,
+            ),
+          ),
         ],
-      ),
+      ],
+    );
+  }
+}
+
+class _DayStrip extends StatelessWidget {
+  const _DayStrip({
+    required this.focusedDate,
+    required this.onTapDay,
+  });
+
+  final DateTime focusedDate;
+  final ValueChanged<DateTime> onTapDay;
+
+  @override
+  Widget build(BuildContext context) {
+    final start = focusedDate.subtract(const Duration(days: 3));
+    final today = normalizeAgendaDate(DateTime.now());
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: List<Widget>.generate(7, (index) {
+        final day = start.add(Duration(days: index));
+        final isFocused = day == focusedDate;
+        final isToday = day == today;
+        return ChoiceChip(
+          label: Text(formatAgendaDayLabel(day)),
+          selected: isFocused,
+          side: BorderSide(color: isToday ? successBorder : nudeAccent),
+          onSelected: (_) => onTapDay(day),
+        );
+      }),
     );
   }
 }
@@ -831,8 +842,6 @@ class _AgendaConsultationCard extends StatelessWidget {
         .toDouble()
         .clamp(72.0, 240.0);
     final palette = _statusPalette(consultation.status);
-    final compact = height < 96 || layout.dayWidth < 150;
-    final detailed = layout.showExtendedDetails && height >= 110;
 
     return Positioned(
       top: top,
@@ -855,103 +864,39 @@ class _AgendaConsultationCard extends StatelessWidget {
                 width: isActive ? 1.5 : 1,
               ),
             ),
-            child: compact
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${formatAgendaTime(start)} - ${formatAgendaTime(end)}',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: primaryBrownDark,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Expanded(
-                        child: Text(
-                          '${consultation.displayPatientName} · ${agendaStatusLabel(consultation.status)}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: primaryBrownDark,
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                      ),
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${formatAgendaTime(start)} - ${formatAgendaTime(end)}',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: primaryBrownDark,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        consultation.displayPatientName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(
-                              color: primaryBrownDark,
-                              fontWeight: FontWeight.w700,
-                            ),
-                      ),
-                      const SizedBox(height: 4),
-                      Expanded(
-                        child: detailed
-                            ? Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    consultation.displayTitle,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(color: bodyText),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${durationMinutes.toInt()} min · ${agendaStatusLabel(consultation.status)}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(color: nudeTextMuted),
-                                  ),
-                                  if ((consultation.notes?.trim().isNotEmpty ??
-                                      false)) ...[
-                                    const SizedBox(height: 4),
-                                    Expanded(
-                                      child: Text(
-                                        consultation.notes!.trim(),
-                                        maxLines: 3,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(color: bodyText),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              )
-                            : Text(
-                                consultation.displayTitle,
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: bodyText),
-                              ),
-                      ),
-                    ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${formatAgendaTime(start)} - ${formatAgendaTime(end)}',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: primaryBrownDark,
+                    fontWeight: FontWeight.w700,
                   ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  consultation.displayPatientName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: primaryBrownDark,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Expanded(
+                  child: Text(
+                    consultation.displayTitle,
+                    maxLines: layout.showExtendedDetails ? 4 : 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: bodyText,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -959,53 +904,106 @@ class _AgendaConsultationCard extends StatelessWidget {
   }
 }
 
-class _AgendaCalendarRail extends StatelessWidget {
-  const _AgendaCalendarRail({
-    required this.controller,
-    required this.onJumpToMonth,
-  });
+class _WeekHeader extends StatelessWidget {
+  const _WeekHeader({required this.compact});
 
-  final AgendaController controller;
-  final ValueChanged<int> onJumpToMonth;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final currentMonth = controller.interval.anchorDate.month;
-    return _CardShell(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Navegacao mensal',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: primaryBrownDark,
-              fontWeight: FontWeight.w800,
+    const labels = <String>['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sab', 'Dom'];
+    return Row(
+      children: [
+        for (final label in labels)
+          Expanded(
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: compact ? nudeTextMuted : primaryBrownDark,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Ano ${controller.interval.anchorDate.year}',
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: nudeTextMuted),
+      ],
+    );
+  }
+}
+
+class _MonthMarker extends StatelessWidget {
+  const _MonthMarker({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    if (count <= 0) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF7F4EF),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          'Livre',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: nudeTextMuted,
           ),
-          const SizedBox(height: 18),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (var month = 1; month <= 12; month++)
-                ChoiceChip(
-                  label: Text(_monthShortLabel(month)),
-                  selected: month == currentMonth,
-                  onSelected: (_) => onJumpToMonth(month),
-                ),
-            ],
-          ),
-        ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: successSurface,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        '$count ag.',
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: primaryBrownDark,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }
+}
+
+Map<DateTime, int> _dayCountMap(List<AgendaConsultation> items) {
+  final counts = <DateTime, int>{};
+  for (final item in items) {
+    final start = item.effectiveStartAt;
+    if (start == null) {
+      continue;
+    }
+    final day = normalizeAgendaDate(start);
+    counts.update(day, (value) => value + 1, ifAbsent: () => 1);
+  }
+  return counts;
+}
+
+List<AgendaConsultation> _consultationsForMonth(
+  List<AgendaConsultation> items,
+  DateTime month,
+) {
+  return items.where((item) {
+    final start = item.effectiveStartAt;
+    return start != null && start.year == month.year && start.month == month.month;
+  }).toList();
+}
+
+List<AgendaConsultation> _consultationsForDay(
+  List<AgendaConsultation> items,
+  DateTime day,
+) {
+  return items.where((item) {
+    final start = item.effectiveStartAt;
+    if (start == null) {
+      return false;
+    }
+    return start.year == day.year && start.month == day.month && start.day == day.day;
+  }).toList();
 }
 
 class _AgendaConsultationActionsSheet extends StatelessWidget {
@@ -1040,9 +1038,7 @@ class _AgendaConsultationActionsSheet extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               consultation.displayTitle,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: bodyText),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: bodyText),
             ),
             const SizedBox(height: 16),
             Wrap(
@@ -1183,9 +1179,9 @@ class _AgendaFormDialogState extends State<_AgendaFormDialog> {
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
                         widget.controller.patientSearchError!,
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodyMedium?.copyWith(color: errorText),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: errorText,
+                        ),
                       ),
                     )
                   else if (widget.controller.patientResults.isNotEmpty)
@@ -1200,15 +1196,11 @@ class _AgendaFormDialogState extends State<_AgendaFormDialog> {
                       child: ListView(
                         shrinkWrap: true,
                         children: [
-                          for (final patient
-                              in widget.controller.patientResults)
+                          for (final patient in widget.controller.patientResults)
                             ListTile(
                               title: Text(patient.name),
-                              subtitle: patient.phone == null
-                                  ? null
-                                  : Text(patient.phone!),
-                              onTap: () =>
-                                  widget.controller.selectFormPatient(patient),
+                              subtitle: patient.phone == null ? null : Text(patient.phone!),
+                              onTap: () => widget.controller.selectFormPatient(patient),
                             ),
                         ],
                       ),
@@ -1314,9 +1306,9 @@ class _AgendaFormDialogState extends State<_AgendaFormDialog> {
                     const SizedBox(height: 16),
                     Text(
                       widget.controller.submitError!,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodyMedium?.copyWith(color: errorText),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: errorText,
+                      ),
                     ),
                   ],
                 ],
@@ -1328,7 +1320,7 @@ class _AgendaFormDialogState extends State<_AgendaFormDialog> {
               onPressed: widget.controller.isSubmitting
                   ? null
                   : () => Navigator.of(context).pop(),
-              child: const Text('Fechar'),
+              child: const Text('Cancelar'),
             ),
             FilledButton(
               key: const ValueKey<String>('agenda-submit'),
@@ -1340,9 +1332,13 @@ class _AgendaFormDialogState extends State<_AgendaFormDialog> {
                         Navigator.of(context).pop();
                       }
                     },
-              child: Text(
-                widget.controller.isSubmitting ? 'Salvando...' : 'Salvar',
-              ),
+              child: widget.controller.isSubmitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Salvar'),
             ),
           ],
         );
@@ -1353,27 +1349,15 @@ class _AgendaFormDialogState extends State<_AgendaFormDialog> {
   void _syncControllers() {
     if (_notesController.text != widget.controller.notes) {
       _notesController.text = widget.controller.notes;
-      _notesController.selection = TextSelection.collapsed(
-        offset: _notesController.text.length,
-      );
     }
     if (_chiefComplaintController.text != widget.controller.chiefComplaint) {
       _chiefComplaintController.text = widget.controller.chiefComplaint;
-      _chiefComplaintController.selection = TextSelection.collapsed(
-        offset: _chiefComplaintController.text.length,
-      );
     }
     if (_physicalExamController.text != widget.controller.physicalExam) {
       _physicalExamController.text = widget.controller.physicalExam;
-      _physicalExamController.selection = TextSelection.collapsed(
-        offset: _physicalExamController.text.length,
-      );
     }
     if (_conductController.text != widget.controller.conduct) {
       _conductController.text = widget.controller.conduct;
-      _conductController.selection = TextSelection.collapsed(
-        offset: _conductController.text.length,
-      );
     }
   }
 }
@@ -1465,9 +1449,9 @@ class _InlineErrorState extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: errorText),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: errorText,
+            ),
           ),
           const SizedBox(height: 12),
           OutlinedButton(
@@ -1505,9 +1489,9 @@ class _EmptyState extends StatelessWidget {
             Text(
               body,
               textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: nudeTextMuted),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: nudeTextMuted,
+              ),
             ),
           ],
         ),
@@ -1534,22 +1518,4 @@ String _formatFullDateTime(DateTime? value) {
   final day = value.day.toString().padLeft(2, '0');
   final month = value.month.toString().padLeft(2, '0');
   return '$day/$month/${value.year} ${formatAgendaTime(value)}';
-}
-
-String _monthShortLabel(int month) {
-  const labels = <String>[
-    'Jan',
-    'Fev',
-    'Mar',
-    'Abr',
-    'Mai',
-    'Jun',
-    'Jul',
-    'Ago',
-    'Set',
-    'Out',
-    'Nov',
-    'Dez',
-  ];
-  return labels[month - 1];
 }

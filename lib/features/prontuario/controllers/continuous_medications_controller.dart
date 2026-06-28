@@ -16,6 +16,7 @@ class ContinuousMedicationsController extends ChangeNotifier {
   String? _errorMessage;
   String? _feedbackMessage;
   String? _patientId;
+  String? _consultationId;
 
   List<ContinuousMedication> get items => List.unmodifiable(_items);
   bool get isLoading => _isLoading;
@@ -23,8 +24,18 @@ class ContinuousMedicationsController extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   String? get feedbackMessage => _feedbackMessage;
 
-  Future<void> initialize(String patientId) async {
+  Future<void> initialize(String patientId, {String? consultationId}) async {
     _patientId = patientId;
+    _consultationId = consultationId;
+    await load();
+  }
+
+  Future<void> updateScope({
+    required String patientId,
+    String? consultationId,
+  }) async {
+    _patientId = patientId;
+    _consultationId = consultationId;
     await load();
   }
 
@@ -37,7 +48,10 @@ class ContinuousMedicationsController extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
     try {
-      _items = await _api.listMedications(patientId: patientId);
+      _items = await _api.listMedications(
+        patientId: patientId,
+        consultationId: _consultationId,
+      );
     } on DioException catch (error) {
       _errorMessage = _message(error, 'Falha ao carregar medicações.');
     } finally {
@@ -52,6 +66,7 @@ class ContinuousMedicationsController extends ChangeNotifier {
     String? dosage,
     String? notes,
     required bool active,
+    String? consultationId,
   }) async {
     final patientId = _patientId;
     if (patientId == null || _isSaving) {
@@ -69,6 +84,7 @@ class ContinuousMedicationsController extends ChangeNotifier {
               dosage: dosage,
               notes: notes,
               status: active ? 'active' : 'inactive',
+              consultationId: consultationId ?? _consultationId,
             )
           : await _api.updateMedication(
               medicationId: medicationId,
@@ -76,6 +92,7 @@ class ContinuousMedicationsController extends ChangeNotifier {
               dosage: dosage,
               notes: notes,
               status: active ? 'active' : 'inactive',
+              consultationId: consultationId ?? _consultationId,
             );
       _upsert(saved);
       _feedbackMessage = medicationId == null
@@ -98,6 +115,7 @@ class ContinuousMedicationsController extends ChangeNotifier {
       dosage: item.dosage,
       notes: item.notes,
       active: !item.isActive,
+      consultationId: item.consultationId,
     );
   }
 

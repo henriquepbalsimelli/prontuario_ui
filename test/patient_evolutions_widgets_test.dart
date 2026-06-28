@@ -16,10 +16,7 @@ void main() {
     final controller = await _buildSessionController();
     final evolutionsController = _StubPatientEvolutionsController(
       sessionController: controller,
-    )..setState(
-        items: const <ClinicalEvolution>[],
-        isListLoading: false,
-      );
+    )..setState(items: const <ClinicalEvolution>[], isListLoading: false);
     addTearDown(() {
       evolutionsController.dispose();
       controller.dispose();
@@ -43,9 +40,7 @@ void main() {
     final controller = await _buildSessionController();
     final evolutionsController = _StubPatientEvolutionsController(
       sessionController: controller,
-    )..setState(
-        isListLoading: true,
-      );
+    )..setState(isListLoading: true);
     addTearDown(() {
       evolutionsController.dispose();
       controller.dispose();
@@ -68,9 +63,7 @@ void main() {
     final controller = await _buildSessionController();
     final evolutionsController = _StubPatientEvolutionsController(
       sessionController: controller,
-    )..setState(
-        listError: 'Falha ao carregar evoluções.',
-      );
+    )..setState(listError: 'Falha ao carregar evoluções.');
     addTearDown(() {
       evolutionsController.dispose();
       controller.dispose();
@@ -93,18 +86,18 @@ void main() {
 
   testWidgets('renders desktop and compact comparison layouts', (tester) async {
     final controller = await _buildSessionController();
-    final evolutionsController = _StubPatientEvolutionsController(
-      sessionController: controller,
-    )..setState(
-        items: <ClinicalEvolution>[
-          _evolution(id: 'e-1'),
-          _evolution(id: 'e-2'),
-        ],
-        comparisonItems: <ClinicalEvolution>[
-          _evolution(id: 'e-1'),
-          _evolution(id: 'e-2'),
-        ],
-      );
+    final evolutionsController =
+        _StubPatientEvolutionsController(sessionController: controller)
+          ..setState(
+            items: <ClinicalEvolution>[
+              _evolution(id: 'e-1'),
+              _evolution(id: 'e-2'),
+            ],
+            comparisonItems: <ClinicalEvolution>[
+              _evolution(id: 'e-1'),
+              _evolution(id: 'e-2'),
+            ],
+          );
     addTearDown(() {
       evolutionsController.dispose();
       controller.dispose();
@@ -215,6 +208,45 @@ void main() {
     expect(find.text('Diagnóstico mais recente'), findsOneWidget);
     expect(find.text('Diagnóstico antigo'), findsNothing);
   });
+
+  testWidgets('summary uses createdAt when consultations share the same date', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrap(
+        PatientSummarySection(
+          patient: const PatientContext(id: 'patient-1', name: 'Maria'),
+          evolutions: const <ClinicalEvolution>[],
+          consultations: <ConsultationResponse>[
+            ConsultationResponse(
+              (b) => b
+                ..id = 'c-earlier'
+                ..doctorId = 'doctor-1'
+                ..patientId = 'patient-1'
+                ..consultationDate = DateTime(2026, 6, 26).toDate()
+                ..diagnosis = 'Diagnóstico anterior do dia'
+                ..createdAt = DateTime(2026, 6, 26, 9),
+            ),
+            ConsultationResponse(
+              (b) => b
+                ..id = 'c-later'
+                ..doctorId = 'doctor-1'
+                ..patientId = 'patient-1'
+                ..consultationDate = DateTime(2026, 6, 26).toDate()
+                ..diagnosis = 'Diagnóstico mais recente do dia'
+                ..createdAt = DateTime(2026, 6, 26, 15),
+            ),
+          ],
+          images: const <ImageResponse>[],
+          lesions: const <LesionResponse>[],
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Diagnóstico mais recente do dia'), findsOneWidget);
+    expect(find.text('Diagnóstico anterior do dia'), findsNothing);
+  });
 }
 
 Future<AppSessionController> _buildSessionController() async {
@@ -227,7 +259,9 @@ Future<AppSessionController> _buildSessionController() async {
   });
   final controller = AppSessionController();
   await controller.restoreSession();
-  await controller.selectPatient(const PatientContext(id: 'patient-1', name: 'Maria'));
+  await controller.selectPatient(
+    const PatientContext(id: 'patient-1', name: 'Maria'),
+  );
   return controller;
 }
 

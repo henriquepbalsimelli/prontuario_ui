@@ -7,6 +7,7 @@ abstract class ContinuousMedicationsApi {
   Future<List<ContinuousMedication>> listMedications({
     required String patientId,
     String? status,
+    String? consultationId,
   });
 
   Future<ContinuousMedication> createMedication({
@@ -15,6 +16,7 @@ abstract class ContinuousMedicationsApi {
     String? dosage,
     String? notes,
     required String status,
+    String? consultationId,
   });
 
   Future<ContinuousMedication> updateMedication({
@@ -23,6 +25,7 @@ abstract class ContinuousMedicationsApi {
     String? dosage,
     String? notes,
     required String status,
+    String? consultationId,
   });
 
   Future<void> deleteMedication(String medicationId);
@@ -54,6 +57,7 @@ class DioContinuousMedicationsApi implements ContinuousMedicationsApi {
     String? dosage,
     String? notes,
     required String status,
+    String? consultationId,
   }) async {
     final response = await _authorizedDio.post<Map<String, dynamic>>(
       '/patients/$patientId/continuous-medications',
@@ -62,6 +66,7 @@ class DioContinuousMedicationsApi implements ContinuousMedicationsApi {
         dosage: dosage,
         notes: notes,
         status: status,
+        consultationId: consultationId,
       ),
     );
     return _requireMedication(
@@ -79,11 +84,14 @@ class DioContinuousMedicationsApi implements ContinuousMedicationsApi {
   Future<List<ContinuousMedication>> listMedications({
     required String patientId,
     String? status,
+    String? consultationId,
   }) async {
     final response = await _authorizedDio.get<List<dynamic>>(
       '/patients/$patientId/continuous-medications',
       queryParameters: <String, dynamic>{
         if (status != null && status.isNotEmpty) 'status': status,
+        if (consultationId != null && consultationId.isNotEmpty)
+          'consultation_id': consultationId,
       },
     );
     final data = response.data ?? const <dynamic>[];
@@ -100,6 +108,7 @@ class DioContinuousMedicationsApi implements ContinuousMedicationsApi {
     String? dosage,
     String? notes,
     required String status,
+    String? consultationId,
   }) async {
     final response = await _authorizedDio.put<Map<String, dynamic>>(
       '/continuous-medications/$medicationId',
@@ -108,6 +117,7 @@ class DioContinuousMedicationsApi implements ContinuousMedicationsApi {
         dosage: dosage,
         notes: notes,
         status: status,
+        consultationId: consultationId,
       ),
     );
     return _requireMedication(
@@ -121,12 +131,14 @@ class DioContinuousMedicationsApi implements ContinuousMedicationsApi {
     String? dosage,
     String? notes,
     required String status,
+    String? consultationId,
   }) {
     return <String, dynamic>{
       'name': name,
       'dosage': _normalizeNullable(dosage),
       'notes': _normalizeNullable(notes),
       'status': status,
+      'consultation_id': _normalizeNullable(consultationId),
     };
   }
 
